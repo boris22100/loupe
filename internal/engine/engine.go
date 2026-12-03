@@ -31,20 +31,21 @@ type EtatGroupe struct {
 }
 
 type EtatGlobal struct {
-	Nom              string       `json:"nom"`
-	SousTitre        string       `json:"sous_titre"`
-	IntervalleSec    int          `json:"intervalle_sec"`
-	StatutGlobal     string       `json:"statut_global"` // ok, degrade, erreur
-	TotalOk          int          `json:"total_ok"`
-	TotalDegrade     int          `json:"total_degrade"`
-	TotalErreur      int          `json:"total_erreur"`
-	DernierBalayage  int64        `json:"dernier_balayage_unix"`
-	DureeBalayageMs  int64        `json:"duree_balayage_ms"`
-	DemarrageUnix    int64        `json:"demarrage_unix"`
-	Groupes          []EtatGroupe `json:"groupes"`
+	Nom             string       `json:"nom"`
+	SousTitre       string       `json:"sous_titre"`
+	IntervalleSec   int          `json:"intervalle_sec"`
+	StatutGlobal    string       `json:"statut_global"` // ok, degrade, erreur
+	TotalOk         int          `json:"total_ok"`
+	TotalDegrade    int          `json:"total_degrade"`
+	TotalErreur     int          `json:"total_erreur"`
+	DernierBalayage int64        `json:"dernier_balayage_unix"`
+	DureeBalayageMs int64        `json:"duree_balayage_ms"`
+	DemarrageUnix   int64        `json:"demarrage_unix"`
+	Groupes         []EtatGroupe `json:"groupes"`
 }
 
 type Moteur struct {
+	cfgMu     sync.RWMutex
 	cfg       *config.Config
 	store     *storage.Store
 	alertes   *alert.Gestionnaire
@@ -52,6 +53,7 @@ type Moteur struct {
 	mu        sync.RWMutex
 	etat      EtatGlobal
 	onUpdate  func(EtatGlobal)
+	reloadCh  chan struct{}
 }
 
 func Nouveau(cfg *config.Config, store *storage.Store, onUpdate func(EtatGlobal)) *Moteur {
@@ -61,6 +63,7 @@ func Nouveau(cfg *config.Config, store *storage.Store, onUpdate func(EtatGlobal)
 		alertes:   alert.Nouveau(cfg.Alertes),
 		demarrage: time.Now(),
 		onUpdate:  onUpdate,
+		reloadCh:  make(chan struct{}, 1),
 	}
 }
 
@@ -70,10 +73,30 @@ func (m *Moteur) Etat() EtatGlobal {
 	return m.etat
 }
 
+func (m *Moteur) configActuelle() *config.Config {
+	m.cfgMu.RLock()
+	defer m.cfgMu.RUnlock()
+	return m.cfg
+}
+
+func (m *Moteur) Recharger(nouvelleCfg *config.Config) {
+	m.cfgMu.Lock()
+	m.cfg = nouvelleCfg
+	m.cfgMu.Unlock()
+
+	m.alertes.MettreAJour(nouvelleCfg.Alertes)
+
+	select {
+	case m.reloadCh <- struct{}{}:
+	default:
+	}
+}
+
 func (m *Moteur) Demarrer(ctx context.Context) {
 	m.balayer(ctx)
 
-	ticker := time.NewTicker(m.cfg.IntervalleDuration())
+	intervalle := m.configActuelle().IntervalleDuration()
+	ticker := time.NewTicker(intervalle)
 	purgeTicker := time.NewTicker(6 * time.Hour)
 	defer ticker.Stop()
 	defer purgeTicker.Stop()
@@ -82,6 +105,13 @@ func (m *Moteur) Demarrer(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-m.reloadCh:
+			nouvelIntervalle := m.configActuelle().IntervalleDuration()
+			if nouvelIntervalle != intervalle {
+				intervalle = nouvelIntervalle
+				ticker.Reset(intervalle)
+			}
+			m.balayer(ctx)
 		case <-ticker.C:
 			m.balayer(ctx)
 		case <-purgeTicker.C:
@@ -93,11 +123,12 @@ func (m *Moteur) Demarrer(ctx context.Context) {
 }
 
 func (m *Moteur) balayer(ctx context.Context) {
+	cfg := m.configActuelle()
 	debut := time.Now()
-	groupes := make([]EtatGroupe, len(m.cfg.Groupes))
+	groupes := make([]EtatGroupe, len(cfg.Groupes))
 	var wg sync.WaitGroup
 
-	for gi, grp := range m.cfg.Groupes {
+	for gi, grp := range cfg.Groupes {
 		groupes[gi] = EtatGroupe{
 			Nom:    grp.Nom,
 			Total:  len(grp.Sondes),
@@ -162,9 +193,9 @@ func (m *Moteur) balayer(ctx context.Context) {
 	}
 
 	nouvelEtat := EtatGlobal{
-		Nom:             m.cfg.General.Nom,
-		SousTitre:       m.cfg.General.SousTitre,
-		IntervalleSec:   int(m.cfg.IntervalleDuration().Seconds()),
+		Nom:             cfg.General.Nom,
+		SousTitre:       cfg.General.SousTitre,
+		IntervalleSec:   int(cfg.IntervalleDuration().Seconds()),
 		StatutGlobal:    statutGlobal,
 		TotalOk:         totalOk,
 		TotalDegrade:    totalDegrade,

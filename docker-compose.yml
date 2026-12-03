@@ -11,7 +11,7 @@ services:
     env_file:
       - .env
     volumes:
-      - ./config/loupe.yml:/app/config/loupe.yml:ro
+      - ./config:/app/config:ro
       - ./data:/app/data
       - /var/run/docker.sock:/var/run/docker.sock:ro
     group_add:

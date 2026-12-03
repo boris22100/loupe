@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"log"
 	"net/http"
 	"os"
@@ -21,6 +22,59 @@ func envOuDefaut(cle, defaut string) string {
 		return v
 	}
 	return defaut
+}
+
+func hashFichier(chemin string) ([32]byte, error) {
+	data, err := os.ReadFile(chemin)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(data), nil
+}
+
+func appliquerRechargement(chemin string, moteur *engine.Moteur) {
+	nouvelleCfg, err := config.Charger(chemin)
+	if err != nil {
+		log.Printf("Rechargement ignoré (erreur dans %s) : %v", chemin, err)
+		return
+	}
+	moteur.Recharger(nouvelleCfg)
+	log.Printf("Configuration rechargée à chaud (%d groupe(s), intervalle %s)", len(nouvelleCfg.Groupes), nouvelleCfg.IntervalleDuration())
+}
+
+func surveillerConfig(ctx context.Context, chemin string, moteur *engine.Moteur) {
+	dernierHash, _ := hashFichier(chemin)
+
+	sighup := make(chan os.Signal, 1)
+	signal.Notify(sighup, syscall.SIGHUP)
+	defer signal.Stop(sighup)
+
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-sighup:
+			if h, err := hashFichier(chemin); err == nil {
+				dernierHash = h
+			}
+			appliquerRechargement(chemin, moteur)
+		case <-ticker.C:
+			h, err := hashFichier(chemin)
+			if err != nil || h == dernierHash {
+				continue
+			}
+			// Court délai pour laisser un éditeur finir son écriture atomique
+			time.Sleep(150 * time.Millisecond)
+			if h2, err := hashFichier(chemin); err == nil {
+				h = h2
+			}
+			dernierHash = h
+			appliquerRechargement(chemin, moteur)
+		}
+	}
 }
 
 func main() {
@@ -49,6 +103,7 @@ func main() {
 	broker := server.NouveauBroker()
 	moteur := engine.Nouveau(cfg, store, broker.Diffuser)
 	go moteur.Demarrer(ctx)
+	go surveillerConfig(ctx, configPath, moteur)
 
 	srv := &http.Server{
 		Addr:              addr,
@@ -57,7 +112,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Loupe démarré sur %s", addr)
+		log.Printf("Loupe démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Erreur serveur HTTP : %v", err)
 		}
