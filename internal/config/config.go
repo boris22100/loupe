@@ -40,18 +40,23 @@ type Groupe struct {
 }
 
 type Sonde struct {
-	ID          string `yaml:"-"`
-	Nom         string `yaml:"nom"`
-	Type        string `yaml:"type"` // http, tcp, dns, adguard, docker
-	Cible       string `yaml:"cible"`
-	URL         string `yaml:"url"`
-	CodeAttendu int    `yaml:"code_attendu"`
-	VerifierTLS bool   `yaml:"verifier_tls"`
-	Serveur     string `yaml:"serveur"`
-	Domaine     string `yaml:"domaine"`
-	Socket      string `yaml:"socket"`
-	Utilisateur string `yaml:"utilisateur"`
-	MotDePasse  string `yaml:"mot_de_passe"`
+	ID            string   `yaml:"-"`
+	Nom           string   `yaml:"nom"`
+	Type          string   `yaml:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls
+	Cible         string   `yaml:"cible"`
+	URL           string   `yaml:"url"`
+	CodeAttendu   int      `yaml:"code_attendu"`
+	VerifierTLS   bool     `yaml:"verifier_tls"`
+	NomServeur    string   `yaml:"nom_serveur"`
+	JoursAlerte   int      `yaml:"jours_alerte"`
+	JoursCritique int      `yaml:"jours_critique"`
+	Serveur       string   `yaml:"serveur"`
+	Domaine       string   `yaml:"domaine"`
+	Socket        string   `yaml:"socket"`
+	Conteneur     string   `yaml:"conteneur"`
+	Ignorer       []string `yaml:"ignorer"`
+	Utilisateur   string   `yaml:"utilisateur"`
+	MotDePasse    string   `yaml:"mot_de_passe"`
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

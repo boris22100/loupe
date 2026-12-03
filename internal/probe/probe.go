@@ -2,12 +2,18 @@ package probe
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"time"
+
+	"golang.org/x/net/icmp"
+	"golang.org/x/net/ipv4"
 
 	"github.com/boris22100/loupe/internal/config"
 )
@@ -31,6 +37,12 @@ func Executer(ctx context.Context, s config.Sonde) Resultat {
 		return checkAdGuard(ctx, s)
 	case "docker":
 		return checkDocker(ctx, s)
+	case "docker_conteneur", "conteneur":
+		return checkDockerConteneur(ctx, s)
+	case "ping", "icmp":
+		return checkPing(ctx, s)
+	case "tls":
+		return checkTLS(ctx, s)
 	default:
 		return Resultat{
 			Statut: "erreur",
@@ -45,7 +57,7 @@ func checkHTTP(ctx context.Context, s config.Sonde) Resultat {
 	if err != nil {
 		return Resultat{Statut: "erreur", Detail: "URL invalide"}
 	}
-	req.Header.Set("User-Agent", "Loupe/0.1")
+	req.Header.Set("User-Agent", "Loupe/0.2.1")
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -104,6 +116,156 @@ func checkTCP(ctx context.Context, s config.Sonde) Resultat {
 		LatenceMs: ms,
 		Valeur:    fmt.Sprintf("%d ms", ms),
 		Detail:    fmt.Sprintf("%s répond", s.Cible),
+	}
+}
+
+func checkPing(ctx context.Context, s config.Sonde) Resultat {
+	cible := strings.TrimSpace(s.Cible)
+	if cible == "" {
+		return Resultat{Statut: "erreur", Detail: "cible ping manquante"}
+	}
+
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", cible)
+	if err != nil || len(ips) == 0 {
+		return Resultat{Statut: "erreur", Detail: fmt.Sprintf("hôte %s introuvable", cible)}
+	}
+	ip := ips[0]
+
+	conn, err := icmp.ListenPacket("udp4", "0.0.0.0")
+	if err != nil {
+		return Resultat{Statut: "erreur", Detail: "socket ICMP refusé (vérifier ping_group_range)"}
+	}
+	defer conn.Close()
+
+	seq := int(time.Now().UnixNano() & 0xffff)
+	msg := icmp.Message{
+		Type: ipv4.ICMPTypeEcho,
+		Code: 0,
+		Body: &icmp.Echo{
+			ID:   os.Getpid() & 0xffff,
+			Seq:  seq,
+			Data: []byte("loupe"),
+		},
+	}
+	payload, err := msg.Marshal(nil)
+	if err != nil {
+		return Resultat{Statut: "erreur", Detail: "erreur encodage ICMP"}
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	_ = conn.SetDeadline(deadline)
+
+	debut := time.Now()
+	if _, err := conn.WriteTo(payload, &net.UDPAddr{IP: ip}); err != nil {
+		return Resultat{Statut: "erreur", Detail: fmt.Sprintf("envoi ICMP impossible vers %s", ip)}
+	}
+
+	buf := make([]byte, 1500)
+	for {
+		n, peer, err := conn.ReadFrom(buf)
+		if err != nil {
+			ms := time.Since(debut).Milliseconds()
+			return Resultat{Statut: "erreur", LatenceMs: ms, Detail: fmt.Sprintf("%s ne répond pas au ping", cible)}
+		}
+		rm, err := icmp.ParseMessage(1, buf[:n])
+		if err != nil || rm.Type != ipv4.ICMPTypeEchoReply {
+			continue
+		}
+		if udpPeer, ok := peer.(*net.UDPAddr); ok && !udpPeer.IP.Equal(ip) {
+			continue
+		}
+		if echo, ok := rm.Body.(*icmp.Echo); ok && echo.Seq != seq {
+			continue
+		}
+
+		duree := time.Since(debut)
+		ms := duree.Milliseconds()
+		val := fmt.Sprintf("%d ms", ms)
+		if ms == 0 {
+			val = strings.ReplaceAll(fmt.Sprintf("%.1f ms", float64(duree.Microseconds())/1000.0), ".", ",")
+		}
+		return Resultat{
+			Statut:    "ok",
+			LatenceMs: ms,
+			Valeur:    val,
+			Detail:    fmt.Sprintf("ICMP %s OK", ip.String()),
+		}
+	}
+}
+
+func checkTLS(ctx context.Context, s config.Sonde) Resultat {
+	cible := strings.TrimSpace(s.Cible)
+	if cible == "" {
+		return Resultat{Statut: "erreur", Detail: "cible TLS manquante"}
+	}
+	host, port, err := net.SplitHostPort(cible)
+	if err != nil {
+		host = cible
+		port = "443"
+		cible = net.JoinHostPort(host, port)
+	}
+	sni := strings.TrimSpace(s.NomServeur)
+	if sni == "" {
+		sni = host
+	}
+
+	debut := time.Now()
+	dialer := &tls.Dialer{
+		NetDialer: &net.Dialer{Timeout: 6 * time.Second},
+		Config:    &tls.Config{ServerName: sni},
+	}
+	conn, err := dialer.DialContext(ctx, "tcp", cible)
+	ms := time.Since(debut).Milliseconds()
+	if err != nil {
+		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: fmt.Sprintf("échec TLS sur %s", cible)}
+	}
+	defer conn.Close()
+
+	tlsConn, ok := conn.(*tls.Conn)
+	if !ok || len(tlsConn.ConnectionState().PeerCertificates) == 0 {
+		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: "aucun certificat présenté"}
+	}
+
+	cert := tlsConn.ConnectionState().PeerCertificates[0]
+	jours := int(time.Until(cert.NotAfter).Hours() / 24)
+	emetteur := cert.Issuer.CommonName
+	if emetteur == "" && len(cert.Issuer.Organization) > 0 {
+		emetteur = cert.Issuer.Organization[0]
+	}
+
+	alerte := s.JoursAlerte
+	if alerte <= 0 {
+		alerte = 14
+	}
+	critique := s.JoursCritique
+	if critique <= 0 {
+		critique = 3
+	}
+
+	statut := "ok"
+	valeur := fmt.Sprintf("%d j", jours)
+	if time.Now().After(cert.NotAfter) {
+		statut = "erreur"
+		valeur = "expiré"
+	} else if jours <= critique {
+		statut = "erreur"
+	} else if jours <= alerte {
+		statut = "degrade"
+	}
+
+	detail := fmt.Sprintf("expire le %s", cert.NotAfter.Format("02/01/2006"))
+	if emetteur != "" {
+		detail += " · " + emetteur
+	}
+
+	return Resultat{
+		Statut:    statut,
+		LatenceMs: ms,
+		Valeur:    valeur,
+		Detail:    detail,
 	}
 }
 
@@ -183,13 +345,11 @@ func checkAdGuard(ctx context.Context, s config.Sonde) Resultat {
 	}
 }
 
-func checkDocker(ctx context.Context, s config.Sonde) Resultat {
-	socket := s.Socket
+func dockerClient(socket string) *http.Client {
 	if socket == "" {
 		socket = "/var/run/docker.sock"
 	}
-
-	client := &http.Client{
+	return &http.Client{
 		Timeout: 5 * time.Second,
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -198,6 +358,10 @@ func checkDocker(ctx context.Context, s config.Sonde) Resultat {
 			},
 		},
 	}
+}
+
+func checkDocker(ctx context.Context, s config.Sonde) Resultat {
+	client := dockerClient(s.Socket)
 
 	debut := time.Now()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/containers/json?all=1", nil)
@@ -209,19 +373,36 @@ func checkDocker(ctx context.Context, s config.Sonde) Resultat {
 	defer resp.Body.Close()
 
 	var conteneurs []struct {
-		State string `json:"State"`
+		Names []string `json:"Names"`
+		State string   `json:"State"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&conteneurs); err != nil {
 		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: "lecture Docker impossible"}
 	}
 
-	actifs := 0
+	ignores := make(map[string]bool, len(s.Ignorer))
+	for _, n := range s.Ignorer {
+		ignores[strings.TrimPrefix(strings.TrimSpace(n), "/")] = true
+	}
+
+	actifs, total := 0, 0
 	for _, c := range conteneurs {
+		ignore := false
+		for _, n := range c.Names {
+			if ignores[strings.TrimPrefix(n, "/")] {
+				ignore = true
+				break
+			}
+		}
+		if ignore {
+			continue
+		}
+		total++
 		if c.State == "running" {
 			actifs++
 		}
 	}
-	total := len(conteneurs)
+
 	statut := "ok"
 	if total == 0 || actifs < total {
 		statut = "degrade"
@@ -232,5 +413,115 @@ func checkDocker(ctx context.Context, s config.Sonde) Resultat {
 		LatenceMs: ms,
 		Valeur:    fmt.Sprintf("%d/%d", actifs, total),
 		Detail:    fmt.Sprintf("%d actifs sur %d conteneurs", actifs, total),
+	}
+}
+
+func formaterUptime(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	sec := int(d.Seconds())
+	if sec < 60 {
+		return fmt.Sprintf("%d s", sec)
+	}
+	min := sec / 60
+	if min < 60 {
+		return fmt.Sprintf("%d min", min)
+	}
+	h := min / 60
+	if h < 24 {
+		return fmt.Sprintf("%d h %d min", h, min%60)
+	}
+	j := h / 24
+	return fmt.Sprintf("%d j %d h", j, h%24)
+}
+
+func checkDockerConteneur(ctx context.Context, s config.Sonde) Resultat {
+	nom := strings.TrimSpace(s.Conteneur)
+	if nom == "" {
+		nom = strings.TrimSpace(s.Cible)
+	}
+	if nom == "" {
+		return Resultat{Statut: "erreur", Detail: "nom de conteneur manquant"}
+	}
+
+	client := dockerClient(s.Socket)
+	debut := time.Now()
+	endpoint := "http://docker/containers/" + url.PathEscape(nom) + "/json"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return Resultat{Statut: "erreur", Detail: "requête Docker invalide"}
+	}
+	resp, err := client.Do(req)
+	ms := time.Since(debut).Milliseconds()
+	if err != nil {
+		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: "socket Docker inaccessible"}
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: fmt.Sprintf("conteneur %s introuvable", nom)}
+	}
+	if resp.StatusCode != http.StatusOK {
+		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: fmt.Sprintf("API Docker HTTP %d", resp.StatusCode)}
+	}
+
+	var info struct {
+		RestartCount int `json:"RestartCount"`
+		State        struct {
+			Status    string `json:"Status"`
+			Running   bool   `json:"Running"`
+			ExitCode  int    `json:"ExitCode"`
+			StartedAt string `json:"StartedAt"`
+			Health    *struct {
+				Status string `json:"Status"`
+			} `json:"Health"`
+		} `json:"State"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return Resultat{Statut: "erreur", LatenceMs: ms, Detail: "réponse Docker illisible"}
+	}
+
+	if !info.State.Running {
+		return Resultat{
+			Statut:    "erreur",
+			LatenceMs: ms,
+			Valeur:    info.State.Status,
+			Detail:    fmt.Sprintf("arrêté (code %d)", info.State.ExitCode),
+		}
+	}
+
+	uptime := "actif"
+	if t, err := time.Parse(time.RFC3339Nano, info.State.StartedAt); err == nil {
+		uptime = formaterUptime(time.Since(t))
+	}
+
+	statut := "ok"
+	parties := []string{"en ligne"}
+	if info.State.Health != nil {
+		switch info.State.Health.Status {
+		case "healthy":
+			parties = append(parties, "sain")
+		case "starting":
+			statut = "degrade"
+			parties = append(parties, "démarrage healthcheck")
+		case "unhealthy":
+			statut = "erreur"
+			parties = append(parties, "healthcheck en échec")
+		}
+	}
+	if info.RestartCount > 0 {
+		pluriel := ""
+		if info.RestartCount > 1 {
+			pluriel = "s"
+		}
+		parties = append(parties, fmt.Sprintf("%d redémarrage%s", info.RestartCount, pluriel))
+	}
+
+	return Resultat{
+		Statut:    statut,
+		LatenceMs: ms,
+		Valeur:    uptime,
+		Detail:    strings.Join(parties, " · "),
 	}
 }
