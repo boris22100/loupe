@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loupe — Observabilité</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.2" y2="16.2" stroke-linecap="round"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 id="app-nom">Loupe</h1>
+          <p id="app-sous-titre" class="subtitle">Chargement...</p>
+        </div>
+      </div>
+      <div id="pill-verif" class="pill">Connexion...</div>
+    </header>
+
+    <section id="bandeau" class="banner banner-ok">
+      <div class="banner-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.2" y2="16.2" stroke-linecap="round"></line>
+        </svg>
+      </div>
+      <div>
+        <h2 id="bandeau-titre">Initialisation du balayage...</h2>
+        <p id="bandeau-detail" class="banner-sub"><span class="dot dot-ok"></span> Collecteur actif</p>
+      </div>
+    </section>
+
+    <section id="grille" class="grid"></section>
+
+    <footer id="pied" class="footer">En veille...</footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
