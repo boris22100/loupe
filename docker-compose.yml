@@ -1,0 +1,16 @@
+services:
+  loupe:
+    build: .
+    container_name: loupe
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - .env
+    volumes:
+      - ./config/loupe.yml:/app/config/loupe.yml:ro
+      - ./data:/app/data
+      # Optionnel pour la sonde Docker (en lecture seule) :
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - TZ=Europe/Paris

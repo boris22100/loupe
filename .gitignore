@@ -1,0 +1,14 @@
+# Données et secrets locaux
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+config/loupe.yml
+
+# Builds et dépendances
+node_modules/
+dist/
+__pycache__/
+.venv/
+bin/

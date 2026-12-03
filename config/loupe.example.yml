@@ -1,0 +1,42 @@
+general:
+  nom: "Loupe"
+  sous_titre: "Surveillance d'infrastructure"
+  intervalle: 30s
+  fuseau: "Europe/Paris"
+
+alertes:
+  confirmation_echecs: 2
+  canaux:
+    - nom: "notifications-infra"
+      type: webhook # mattermost, discord, ntfy, gotify, webhook
+      url: "${LOUPE_WEBHOOK_URL}"
+
+groupes:
+  - nom: "INFRASTRUCTURE"
+    sondes:
+      - nom: "Serveur principal (SSH)"
+        type: tcp
+        cible: "192.168.1.10:22"
+      - nom: "Conteneurs Docker"
+        type: docker
+        socket: "/var/run/docker.sock"
+
+  - nom: "RÉSEAU & DNS"
+    sondes:
+      - nom: "AdGuard Home"
+        type: adguard
+        url: "http://192.168.1.2:3000"
+        utilisateur: "${ADGUARD_USER}"
+        mot_de_passe: "${ADGUARD_PASS}"
+      - nom: "Résolution DNS locale"
+        type: dns
+        serveur: "192.168.1.2"
+        domaine: "example.org"
+
+  - nom: "SERVICES WEB"
+    sondes:
+      - nom: "Portail principal"
+        type: http
+        url: "https://example.org"
+        code_attendu: 200
+        verifier_tls: true
