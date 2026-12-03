@@ -15,11 +15,11 @@ import (
 )
 
 type Gestionnaire struct {
-	cfg     config.Alertes
-	mu      sync.Mutex
-	echecs  map[string]int
+	cfg      config.Alertes
+	mu       sync.Mutex
+	echecs   map[string]int
 	enAlerte map[string]bool
-	client  *http.Client
+	client   *http.Client
 }
 
 func Nouveau(cfg config.Alertes) *Gestionnaire {
@@ -31,10 +31,17 @@ func Nouveau(cfg config.Alertes) *Gestionnaire {
 	}
 }
 
+func (g *Gestionnaire) MettreAJour(cfg config.Alertes) {
+	g.mu.Lock()
+	g.cfg = cfg
+	g.mu.Unlock()
+}
+
 func (g *Gestionnaire) Evaluer(ctx context.Context, groupe, sondeID, nomSonde, statut, detail string) {
 	g.mu.Lock()
 	var message string
 	var titre string
+	canaux := append([]config.CanalAlerte(nil), g.cfg.Canaux...)
 
 	if statut == "erreur" {
 		g.echecs[sondeID]++
@@ -57,7 +64,7 @@ func (g *Gestionnaire) Evaluer(ctx context.Context, groupe, sondeID, nomSonde, s
 		return
 	}
 
-	for _, canal := range g.cfg.Canaux {
+	for _, canal := range canaux {
 		if strings.TrimSpace(canal.URL) == "" {
 			continue
 		}
