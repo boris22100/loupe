@@ -1,0 +1,10 @@
+.git
+.github
+.env
+config/loupe.yml
+data/
+*.db
+*.db-wal
+*.db-shm
+*.bak
+*.sh
