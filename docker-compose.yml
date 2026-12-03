@@ -1,7 +1,7 @@
 
 services:
   loupe:
-    build: .
+    image: ghcr.io/boris22100/loupe:latest
     container_name: loupe
     extra_hosts:
       - "host.docker.internal:host-gateway"
