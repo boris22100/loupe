@@ -48,8 +48,11 @@ func (b *Broker) abonner() (chan []byte, func()) {
 	return ch, desabonner
 }
 
-func (b *Broker) Diffuser(etat engine.EtatGlobal) {
-	data, err := json.Marshal(etat)
+func (b *Broker) Diffuser(payload any) {
+	if b == nil {
+		return
+	}
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return
 	}
@@ -70,7 +73,59 @@ func ecrireJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) http.Handler {
+func avecEntetesSecurite(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func servirFluxSSE(w http.ResponseWriter, r *http.Request, broker *Broker, initial any) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming SSE non pris en charge", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	if initData, err := json.Marshal(initial); err == nil {
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", initData)
+		flusher.Flush()
+	}
+
+	ch, desabonner := broker.abonner()
+	defer desabonner()
+
+	keepAlive := time.NewTicker(25 * time.Second)
+	defer keepAlive.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case payload, ouvert := <-ch:
+			if !ouvert {
+				return
+			}
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", payload)
+			flusher.Flush()
+		case <-keepAlive.C:
+			_, _ = fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		}
+	}
+}
+
+func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker, configPath string) http.Handler {
 	mux := http.NewServeMux()
 	auth := NouvelAuthDepuisEnv()
 	if !auth.EstActif() {
@@ -113,45 +168,48 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 	})
 
 	mux.HandleFunc("/api/flux", func(w http.ResponseWriter, r *http.Request) {
-		flusher, ok := w.(http.Flusher)
-		if !ok {
-			http.Error(w, "streaming SSE non pris en charge", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Connection", "keep-alive")
-		w.Header().Set("X-Accel-Buffering", "no")
-
-		if initData, err := json.Marshal(moteur.Etat()); err == nil {
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", initData)
-			flusher.Flush()
-		}
-
-		ch, desabonner := broker.abonner()
-		defer desabonner()
-
-		keepAlive := time.NewTicker(25 * time.Second)
-		defer keepAlive.Stop()
-
-		for {
-			select {
-			case <-r.Context().Done():
-				return
-			case payload, ouvert := <-ch:
-				if !ouvert {
-					return
-				}
-				_, _ = fmt.Fprintf(w, "data: %s\n\n", payload)
-				flusher.Flush()
-			case <-keepAlive.C:
-				_, _ = fmt.Fprint(w, ": ping\n\n")
-				flusher.Flush()
-			}
-		}
+		servirFluxSSE(w, r, broker, moteur.Etat())
 	})
 
+	// --- Page de statut publique (lecture seule, expurgée) ---
+	mux.HandleFunc("/api/statut", func(w http.ResponseWriter, r *http.Request) {
+		if !moteur.StatutPublicActif() {
+			http.NotFound(w, r)
+			return
+		}
+		ecrireJSON(w, http.StatusOK, moteur.EtatPublic())
+	})
+
+	mux.HandleFunc("/api/statut/flux", func(w http.ResponseWriter, r *http.Request) {
+		if !moteur.StatutPublicActif() {
+			http.NotFound(w, r)
+			return
+		}
+		b := brokerPublic
+		if b == nil {
+			b = NouveauBroker()
+		}
+		servirFluxSSE(w, r, b, moteur.EtatPublic())
+	})
+
+	serveStatutHTML := func(w http.ResponseWriter, r *http.Request) {
+		if !moteur.StatutPublicActif() {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := fs.ReadFile(frontend.Fichiers, "statut.html")
+		if err != nil {
+			http.Error(w, "page statut introuvable", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(data)
+	}
+	mux.HandleFunc("/statut", serveStatutHTML)
+	mux.HandleFunc("/statut/", serveStatutHTML)
+
+	// --- Authentification administration ---
 	mux.HandleFunc("/api/auth/moi", func(w http.ResponseWriter, r *http.Request) {
 		user, ok := auth.UtilisateurSession(r)
 		ecrireJSON(w, http.StatusOK, map[string]any{
@@ -213,6 +271,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
+	// --- API Administration protégée ---
 	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
@@ -253,6 +312,62 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		default:
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 		}
+	})
+
+	mux.HandleFunc("/api/admin/maintenance", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			return
+		}
+
+		var body struct {
+			Active   bool   `json:"active"`
+			Motif    string `json:"motif"`
+			DureeMin int    `json:"duree_min"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&body); err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "requête maintenance invalide"})
+			return
+		}
+
+		cfgBrut, err := config.ChargerBrut(configPath)
+		if err != nil {
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+			return
+		}
+
+		cfgBrut.Maintenance.Active = body.Active
+		if body.Active {
+			cfgBrut.Maintenance.Motif = strings.TrimSpace(body.Motif)
+			if body.DureeMin > 0 {
+				cfgBrut.Maintenance.FinUnix = time.Now().Add(time.Duration(body.DureeMin) * time.Minute).Unix()
+			} else {
+				cfgBrut.Maintenance.FinUnix = 0
+			}
+		} else {
+			cfgBrut.Maintenance.FinUnix = 0
+		}
+
+		if err := config.Sauvegarder(configPath, cfgBrut); err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+			return
+		}
+		cfgEtendue, err := config.Charger(configPath)
+		if err != nil {
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+			return
+		}
+		moteur.Recharger(cfgEtendue)
+		log.Printf("Mode maintenance basculé : active=%v", body.Active)
+
+		ecrireJSON(w, http.StatusOK, map[string]any{
+			"ok":          true,
+			"maintenance": cfgEtendue.Maintenance,
+		})
 	})
 
 	mux.HandleFunc("/api/admin/config/yaml", func(w http.ResponseWriter, r *http.Request) {
@@ -361,5 +476,5 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 	mux.HandleFunc("/admin/", serveAdminHTML)
 
 	mux.Handle("/", http.FileServer(http.FS(frontend.Fichiers)))
-	return mux
+	return avecEntetesSecurite(mux)
 }

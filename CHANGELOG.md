@@ -1,0 +1,93 @@
+# Journal des modifications (Changelog)
+
+Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
+Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
+
+## [0.5.0] - 2026-12-04
+
+### Ajouté
+* **Page de statut publique (`/statut`)** : vue lecture seule partageable (`/statut`, `/api/statut`, `/api/statut/flux` en SSE), sans lien `/admin` ni fuite d'adresses internes, avec filtrage automatique (seules les sondes web publiques sont exposées par défaut) et contrôle individuel (`publique: true/false`) dans `/admin`.
+* **Fenêtres de maintenance** : mise en silence automatique des alertes sur des créneaux planifiés (`jours`, `debut`, `fin` avec gestion du passage à minuit et ciblage optionnel par groupe) ainsi qu'un bouton rapide **Mode Maintenance** (manuel ou minuté) dans `/admin` avec bandeau dédié sur `/` et `/statut`.
+* **Durcissement HTTP & fuseaux embarqués** : en-têtes `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, et inclusion de `time/tzdata` dans le binaire statique.
+* **Tests unitaires automatisés (`go test ./...`)** :
+  * **Sécurité** : vérification des en-têtes HTTP, blocage `401` hors session, protection anti-brute-force (`429`), cookies `HttpOnly`/`SameSite=Lax`, préservation des variables `${...}` et absence de fuite interne sur `/api/statut`.
+  * **Green IT** : contrôle du budget poids de tous les assets embarqués (`< 150 Ko`), plafond `5 Ko` par SVG et zéro requête vers des CDN ou trackers tiers.
+  * **Accessibilité (RGAA / WCAG 2.1 AA)** : vérification des landmarks (`header`, `main`, `footer`), `lang="fr"`, lien d'évitement (`skip-link`), attributs ARIA sur boutons/SVG et calcul du ratio de contraste (`>= 4,5:1`) sur les trois thèmes (`BoWiz`, `Sombre`, `Clair`).
+* **CI/CD** : exécution obligatoire de la suite de tests Go sur `main` et avant chaque publication d'image multi-architecture sur GHCR.
+* **Changelog** : création de `CHANGELOG.md` retraçant l'ensemble des versions.
+
+### Modifié
+* Ajustement des contrastes de texte secondaire et d'accent sur les thèmes `BoWiz`, `Sombre` et `Clair` pour garantir la conformité WCAG 2.1 AA.
+
+## [0.4.1] - 2026-12-04
+
+### Ajouté
+* Logo vectoriel **Loupe** (`frontend/logo.svg`) et favicon (`frontend/favicon.svg`) aux couleurs **BoWiz** (`#0d2f43` / `#35c47c`), avec déclinaison adaptative selon le thème actif dans les en-têtes et le `README.md`.
+
+### Modifié
+* Recalibrage complet de la palette du thème **BoWiz** sur les teintes bleu pétrole et vert émeraude.
+
+## [0.4.0] - 2026-12-04
+
+### Ajouté
+* **Sonde native `pangolin`** : vérification en parallèle de l'URL publique (HTTPS, expiration TLS, tolérance des redirections SSO `302`/`401`/`403`) et de la cible interne (HTTP/HTTPS avec certificats auto-signés tolérés ou TCP).
+* **Importeur `blueprints.yaml`** dans `/admin` (`POST /api/admin/pangolin/parse`) : chargement fichier ou copier-coller, filtrage par site Pangolin, sélection des ressources et dédoublonnage automatique.
+* Documentation de la commande d'extraction Pangolin dans `README.md`.
+
+## [0.3.3] - 2026-12-04
+
+### Corrigé
+* Suppression de l'ascenseur vertical parasite à droite de la barre d'onglets (déplacement de la marge négative sur `.browser-tabs` avec `overflow-y: hidden`).
+
+### Documentation
+* Mise à jour complète de `README.md`, `.env.example` et `config/loupe.example.yml`.
+
+## [0.3.2] - 2026-12-04
+
+### Ajouté
+* **Onglets de groupes façon navigateur** sur `/` avec badges d'état colorés (vert, orange, rouge, gris si vide) et onglet global **Tous**.
+* **Test immédiat d'une sonde** (`POST /api/admin/tester`) depuis la liste et la modale d'édition avant sauvegarde.
+* **Export / Import YAML complet** (`GET` / `POST /api/admin/config/yaml`) avec validation avant écriture atomique.
+
+## [0.3.1] - 2026-12-04
+
+### Ajouté
+* **Page d'administration sécurisée (`/admin`)** : authentification par session `HttpOnly` (`LOUPE_ADMIN_USER` / `LOUPE_ADMIN_PASS`), protection anti-brute-force (5 tentatives / 5 min) et préservation des variables `${...}` issues de `.env`.
+* **Éditeur complet & import en masse** : ajout manuel des sondes et import par fichier `.txt`/`.csv` ou copier-coller avec détection automatique (URL, IP, `hôte:port`, domaine).
+* **Système de thèmes** : **BoWiz** (actif par défaut), **Sombre** et **Clair**.
+
+## [0.3.0] - 2026-12-04
+
+### Ajouté
+* **Vue détaillée au clic sur une sonde** (`GET /api/sonde?id=...&heures=24`) : tiroir latéral affichant la disponibilité, les latences (moyenne, P95, min, max), le journal des transitions et un graphique SVG interactif natif (fenêtres 6 h, 24 h et 7 j).
+
+## [0.2.3] - 2026-12-04
+
+### Ajouté
+* **Sonde `temperature`** : lecture directe des températures matérielles CPU (`coretemp`, `k10temp`, `zenpower`, `cpu_thermal`) et disques NVMe via `/sys/class/hwmon` (montage `/sys:/host/sys:ro`, sans privilèges `root`).
+
+## [0.2.2] - 2026-12-04
+
+### Ajouté
+* **Sonde `systeme`** : collecte des métriques hôte (CPU, RAM, espace disque et uptime) via `/proc` et `Statfs` (`/proc:/host/proc:ro` et `/:/host/rootfs:ro`) avec seuils configurables.
+
+## [0.2.1] - 2026-12-04
+
+### Ajouté
+* **Sonde `ping`** : ICMP non privilégié (`udp4`) sans `root` ni `CAP_NET_RAW`.
+* **Sonde `tls`** : vérification dédiée de validité de certificat sur n'importe quel port TLS (443, 465, 853, 993…).
+* **Sonde `docker_conteneur`** : suivi individuel d'un conteneur (état, `HEALTHCHECK`, uptime réel, compteur de redémarrages) et liste d'exclusion `ignorer:` sur la sonde `docker` globale.
+
+## [0.2.0] - 2026-12-04
+
+### Ajouté
+* **Rechargement à chaud** de `config/loupe.yml` par détection d'empreinte SHA-256 (toutes les 3 s) et signal `SIGHUP`, avec tolérance aux erreurs YAML.
+* Passage au montage du répertoire `./config:/app/config` dans `docker-compose.yml` pour éviter les blocages d'*inode* à l'édition.
+
+## [0.1.0] - 2026-12-03
+
+### Ajouté
+* Socle initial de **Loupe** : binaire statique Go (`CGO_ENABLED=0`), stockage SQLite en mode WAL (rétention 7 jours), diffusion temps réel Server-Sent Events (`/api/flux`) et interface web embarquée en français.
+* Sondes initiales : `http` (avec contrôle TLS), `tcp`, `dns`, `adguard` et `docker`.
+* Alertes par webhooks (Mattermost, Discord, ntfy, webhook JSON générique) avec confirmation sur échecs consécutifs.
+* Workflow GitHub Actions de compilation et publication multi-architecture (`linux/amd64`, `linux/arm64`) sur GHCR (`v0.1.1` / `v0.1.2`).

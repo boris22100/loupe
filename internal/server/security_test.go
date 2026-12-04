@@ -1,0 +1,235 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/boris22100/loupe/internal/config"
+	"github.com/boris22100/loupe/internal/engine"
+	"github.com/boris22100/loupe/internal/storage"
+)
+
+func creerServeurTest(t *testing.T) (http.Handler, string) {
+	t.Helper()
+	t.Setenv("LOUPE_ADMIN_USER", "admin")
+	t.Setenv("LOUPE_ADMIN_PASS", "MotDePasseRobuste!2026")
+	t.Setenv("TEST_SECRET_WEBHOOK", "https://hooks.example.invalid/super-secret-token")
+
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "loupe.yml")
+	dbPath := filepath.Join(tmp, "loupe.db")
+
+	yamlInit := `general:
+  nom: "Loupe Test"
+  sous_titre: "Tests"
+  intervalle: 30s
+  theme: "bowiz"
+statut_public:
+  actif: true
+  titre: "Statut Public"
+  afficher_latence: false
+alertes:
+  confirmation_echecs: 2
+  canaux:
+    - nom: "alertes"
+      type: webhook
+      url: "${TEST_SECRET_WEBHOOK}"
+groupes:
+  - nom: "INFRA"
+    sondes:
+      - nom: "Serveur Interne"
+        type: tcp
+        cible: "192.168.1.23:22"
+  - nom: "PUBLIC"
+    sondes:
+      - nom: "Site Vitrine"
+        type: pangolin
+        url: "https://example.invalid"
+        cible_interne: "http://secret-container-internal:8080"
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlInit), 0o644); err != nil {
+		t.Fatalf("écriture config test : %v", err)
+	}
+
+	cfg, err := config.Charger(cfgPath)
+	if err != nil {
+		t.Fatalf("chargement config test : %v", err)
+	}
+	store, err := storage.Ouvrir(dbPath)
+	if err != nil {
+		t.Fatalf("ouverture sqlite test : %v", err)
+	}
+	t.Cleanup(func() { _ = store.Fermer() })
+
+	broker := NouveauBroker()
+	brokerPub := NouveauBroker()
+	moteur := engine.Nouveau(cfg, store, nil)
+	moteur.BalayerMaintenant(context.Background())
+
+	return NouveauHandler(moteur, broker, brokerPub, cfgPath), cfgPath
+}
+
+func TestEntetesSecuriteHTTP(t *testing.T) {
+	h, _ := creerServeurTest(t)
+
+	for _, path := range []string{"/", "/statut", "/admin", "/api/statut", "/sante"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s : X-Content-Type-Options manquant", path)
+		}
+		if rec.Header().Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s : X-Frame-Options attendu DENY", path)
+		}
+		if rec.Header().Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s : Referrer-Policy attendu no-referrer", path)
+		}
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "'unsafe-eval'") {
+			t.Errorf("%s : CSP insuffisante : %q", path, csp)
+		}
+	}
+}
+
+func TestRoutesAdminProtegeesSansSession(t *testing.T) {
+	h, _ := creerServeurTest(t)
+
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/admin/config"},
+		{http.MethodPut, "/api/admin/config"},
+		{http.MethodGet, "/api/admin/config/yaml"},
+		{http.MethodPost, "/api/admin/config/yaml"},
+		{http.MethodPost, "/api/admin/tester"},
+		{http.MethodPost, "/api/admin/maintenance"},
+		{http.MethodPost, "/api/admin/pangolin/parse"},
+	}
+
+	for _, rt := range routes {
+		req := httptest.NewRequest(rt.method, rt.path, strings.NewReader("{}"))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s sans session : code %d, attendu 401", rt.method, rt.path, rec.Code)
+		}
+	}
+}
+
+func TestAuthBruteForceEtPreservationSecrets(t *testing.T) {
+	h, cfgPath := creerServeurTest(t)
+
+	// 1. 5 échecs consécutifs depuis la même IP -> blocage 429 au 6e essai
+	for i := 0; i < 5; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"mauvais"}`))
+		req.RemoteAddr = "203.0.113.10:1234"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("tentative %d : code %d, attendu 401", i+1, rec.Code)
+		}
+	}
+	reqBloque := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"MotDePasseRobuste!2026"}`))
+	reqBloque.RemoteAddr = "203.0.113.10:1234"
+	recBloque := httptest.NewRecorder()
+	h.ServeHTTP(recBloque, reqBloque)
+	if recBloque.Code != http.StatusTooManyRequests {
+		t.Fatalf("anti-brute-force attendu 429, reçu %d", recBloque.Code)
+	}
+
+	// 2. Connexion légitime depuis une autre IP -> cookie HttpOnly + SameSite=Lax
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"MotDePasseRobuste!2026"}`))
+	reqOK.RemoteAddr = "203.0.113.20:5678"
+	recOK := httptest.NewRecorder()
+	h.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("login valide attendu 200, reçu %d", recOK.Code)
+	}
+	cookies := recOK.Result().Cookies()
+	if len(cookies) == 0 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+		t.Fatalf("cookie session non conforme sécurité : %+v", cookies)
+	}
+
+	// 3. Vérifier que GET /api/admin/config ne déplie jamais ${TEST_SECRET_WEBHOOK}
+	reqCfg := httptest.NewRequest(http.MethodGet, "/api/admin/config", nil)
+	reqCfg.AddCookie(cookies[0])
+	recCfg := httptest.NewRecorder()
+	h.ServeHTTP(recCfg, reqCfg)
+	if recCfg.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/config attendu 200, reçu %d", recCfg.Code)
+	}
+	bodyStr := recCfg.Body.String()
+	if strings.Contains(bodyStr, "super-secret-token") {
+		t.Fatal("fuite de secret .env dans /api/admin/config")
+	}
+	if !strings.Contains(bodyStr, "${TEST_SECRET_WEBHOOK}") {
+		t.Fatal("variable ${TEST_SECRET_WEBHOOK} non préservée")
+	}
+
+	// 4. Sauvegarde via PUT et vérification que le fichier disque conserve la variable intacte
+	reqPut := httptest.NewRequest(http.MethodPut, "/api/admin/config", bytes.NewReader(recCfg.Body.Bytes()))
+	reqPut.AddCookie(cookies[0])
+	recPut := httptest.NewRecorder()
+	h.ServeHTTP(recPut, reqPut)
+	if recPut.Code != http.StatusOK {
+		t.Fatalf("PUT /api/admin/config attendu 200, reçu %d (%s)", recPut.Code, recPut.Body.String())
+	}
+	diskBytes, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(diskBytes), "super-secret-token") {
+		t.Fatal("le secret .env a été écrit en clair dans loupe.yml")
+	}
+}
+
+func TestIsolationDonneesPageStatutPublique(t *testing.T) {
+	h, _ := creerServeurTest(t)
+
+	// 1. /api/statut ne doit contenir aucune IP interne, conteneur interne, secret ni détail technique
+	req := httptest.NewRequest(http.MethodGet, "/api/statut", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/statut attendu 200, reçu %d", rec.Code)
+	}
+	raw := rec.Body.String()
+	interdits := []string{
+		"192.168.1.23",
+		"secret-container-internal",
+		"Serveur Interne",
+		"super-secret-token",
+		"cible_interne",
+	}
+	for _, mot := range interdits {
+		if strings.Contains(raw, mot) {
+			t.Errorf("fuite interne détectée dans /api/statut : %q présent dans %s", mot, raw)
+		}
+	}
+
+	var pub engine.EtatPublic
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatalf("JSON /api/statut invalide : %v", err)
+	}
+	if len(pub.Groupes) != 1 || len(pub.Groupes[0].Sondes) != 1 || pub.Groupes[0].Sondes[0].Nom != "Site Vitrine" {
+		t.Fatalf("filtrage public inattendu : %+v", pub.Groupes)
+	}
+
+	// 2. /statut HTML ne doit exposer aucun lien vers /admin
+	reqHTML := httptest.NewRequest(http.MethodGet, "/statut", nil)
+	recHTML := httptest.NewRecorder()
+	h.ServeHTTP(recHTML, reqHTML)
+	if recHTML.Code != http.StatusOK {
+		t.Fatalf("GET /statut attendu 200, reçu %d", recHTML.Code)
+	}
+	if strings.Contains(recHTML.Body.String(), "/admin") {
+		t.Fatal("la page publique /statut ne doit contenir aucune référence à /admin")
+	}
+}

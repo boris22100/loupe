@@ -179,3 +179,26 @@ location /api/flux {
     proxy_read_timeout 3600s;
 }
 ```
+
+---
+
+## Page de statut publique (`/statut`) & Maintenance
+
+* **Page publique en lecture seule (`/statut`) :** n'affiche aucun lien vers `/admin` et filtre automatiquement toutes les cibles internes (`cible_interne`, IP privées, sondes système/température/Docker). Seules les sondes web publiques sont exposées par défaut, avec possibilité de forcer l'affichage ou le masquage sonde par sonde dans `/admin`.
+* **Exposition sélective derrière Pangolin :** sur un domaine public dédié (ex. `statut.example.org`), autorise uniquement les chemins `/statut`, `/api/statut`, `/api/statut/flux`, `/style.css`, `/statut.js`, `/favicon.svg` et `/logo.svg` tout en laissant `/` et `/admin` protégés par SSO.
+* **Fenêtres de maintenance :** activables en un clic dans `/admin` (manuel ou minuté) ou planifiées de façon récurrente (`maintenance.fenetres` dans `config/loupe.yml`). Pendant une maintenance, les sondes continuent d'être relevées mais les alertes sont automatiquement mises en silence.
+
+---
+
+## Tests unitaires (Sécurité, Green IT & Accessibilité)
+
+```bash
+go test -v -count=1 ./...
+```
+
+La suite vérifie automatiquement :
+* **Sécurité** : en-têtes HTTP (`CSP`, `X-Frame-Options`, `nosniff`), protection `401` sur `/api/admin/*`, blocage anti-brute-force (`429`), préservation des secrets `${...}` et isolation complète de `/api/statut`.
+* **Green IT** : budget poids de l'ensemble de l'interface embarquée (`< 150 Ko` non compressés) et absence totale de requêtes vers des CDN ou trackers tiers.
+* **Accessibilité (WCAG 2.1 AA)** : structure sémantique française, lien d'évitement, attributs ARIA et ratio de contraste `>= 4,5:1` sur les thèmes **BoWiz**, **Sombre** et **Clair**.
+
+Voir l'historique complet dans [CHANGELOG.md](CHANGELOG.md).

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
   <div class="app">
     <header class="topbar">
       <div class="brand">
@@ -45,6 +46,7 @@
             <button type="button" class="theme-btn" data-set-theme="sombre">Sombre</button>
             <button type="button" class="theme-btn" data-set-theme="clair">Clair</button>
           </div>
+          <a id="nav-statut" href="/statut" class="nav-btn">Page publique</a>
           <a href="/admin" class="nav-btn">Administration</a>
         </div>
         <div class="counters">
@@ -59,13 +61,15 @@
       </div>
     </header>
 
+    <div id="dash-maint" class="maint-banner hidden" role="status" aria-live="polite"></div>
+
     <section class="browser-shell" aria-label="Groupes de sondes">
       <div id="group-tabs" class="browser-tabs" role="tablist"></div>
-      <main id="groupes" class="browser-panel" role="tabpanel"></main>
+      <main id="main-content" class="browser-panel" role="tabpanel" tabindex="-1"><div id="groupes"></div></main>
     </section>
 
     <footer class="footer">
-      <span id="footer-version">Loupe v0.4.1</span>
+      <span id="footer-version">Loupe v0.5.0</span>
       <span id="footer-uptime">—</span>
     </footer>
   </div>

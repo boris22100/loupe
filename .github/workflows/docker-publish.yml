@@ -1,7 +1,9 @@
-name: Publier l'image Docker sur GHCR
+name: Tests et publication Docker sur GHCR
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*.*.*"
   workflow_dispatch:
@@ -11,7 +13,25 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  tests:
+    name: Tests unitaires (sécurité, Green IT, accessibilité)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Lancer la suite de tests Go
+        run: go test -v -count=1 ./...
+
   build-and-push:
+    name: Compiler et publier l'image Docker multi-architecture
+    needs: tests
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -24,7 +24,7 @@
 
   const elViewDisabled = document.getElementById("view-disabled");
   const elViewLogin = document.getElementById("view-login");
-  const elViewAdmin = document.getElementById("view-admin");
+  const elViewAdmin = document.getElementById("main-content");
   const elBtnLogout = document.getElementById("btn-logout");
   const elUserLabel = document.getElementById("admin-user-label");
 
@@ -48,6 +48,18 @@
   const elCfgFuseau = document.getElementById("cfg-fuseau");
   const elCanauxList = document.getElementById("canaux-list");
   const elBtnAddCanal = document.getElementById("btn-add-canal");
+  const elMaintStatusLine = document.getElementById("maint-status-line");
+  const elBtnMaintToggle = document.getElementById("btn-maint-toggle");
+  const elMaintMotif = document.getElementById("maint-motif");
+  const elMaintDuree = document.getElementById("maint-duree");
+  const elBtnMaintApply = document.getElementById("btn-maint-apply");
+  const elBtnAddFenetre = document.getElementById("btn-add-fenetre");
+  const elFenetresList = document.getElementById("fenetres-list");
+  const elPubActif = document.getElementById("pub-actif");
+  const elPubLatence = document.getElementById("pub-latence");
+  const elPubTitre = document.getElementById("pub-cfg-titre");
+  const elPubSousTitre = document.getElementById("pub-cfg-sous-titre");
+  const elPPublique = document.getElementById("p-publique");
 
   // Pangolin
   const elPgFile = document.getElementById("pg-file");
@@ -194,7 +206,135 @@
     elCfgFuseau.value = cfg.general.fuseau || "Europe/Paris";
     elCfgConfirm.value = cfg.alertes.confirmation_echecs || 2;
     renderCanaux();
+    renderMaintenance();
+    renderStatutPublic();
   }
+
+
+  function renderMaintenance() {
+    const m = cfg.maintenance || { active: false, motif: "", fin_unix: 0, fenetres: [] };
+    elMaintMotif.value = m.motif || "";
+    const enCours = Boolean(m.active && (m.fin_unix === 0 || Date.now() / 1000 < m.fin_unix));
+    if (enCours) {
+      const fin = m.fin_unix ? ` (jusqu'à ${new Date(m.fin_unix * 1000).toLocaleString("fr-FR")})` : " (sans fin automatique)";
+      elMaintStatusLine.textContent = `Maintenance manuelle ACTIVE${fin} — alertes en silence.`;
+      elBtnMaintToggle.textContent = "Désactiver la maintenance";
+    } else {
+      elMaintStatusLine.textContent = "Alertes actives (aucune maintenance manuelle en cours).";
+      elBtnMaintToggle.textContent = "Activer la maintenance";
+    }
+
+    const fenetres = m.fenetres || [];
+    if (fenetres.length === 0) {
+      elFenetresList.innerHTML = '<div class="hint-text">Aucune fenêtre planifiée.</div>';
+      return;
+    }
+    elFenetresList.innerHTML = fenetres
+      .map(
+        (f, idx) => `
+          <div class="fenetre-row" data-fen-idx="${idx}">
+            <input type="text" data-ffield="nom" value="${esc(f.nom)}" placeholder="Sauvegarde nocturne" aria-label="Nom de la fenêtre">
+            <input type="text" data-ffield="debut" value="${esc(f.debut)}" placeholder="03:00" aria-label="Heure début">
+            <input type="text" data-ffield="fin" value="${esc(f.fin)}" placeholder="04:00" aria-label="Heure fin">
+            <input type="text" data-ffield="jours" value="${esc((f.jours || []).join(","))}" placeholder="tous (ou lun,dim)" aria-label="Jours">
+            <input type="text" data-ffield="groupes" value="${esc((f.groupes || []).join(","))}" placeholder="tous les groupes" aria-label="Groupes">
+            <label class="check-field"><input type="checkbox" data-ffield="actif" ${f.actif ? "checked" : ""}> Actif</label>
+            <button type="button" class="btn-danger" data-del-fen="${idx}">Suppr.</button>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  function renderStatutPublic() {
+    const sp = cfg.statut_public || {};
+    elPubActif.checked = sp.actif !== false;
+    elPubLatence.checked = Boolean(sp.afficher_latence);
+    elPubTitre.value = sp.titre || "Statut des services";
+    elPubSousTitre.value = sp.sous_titre || "Disponibilité en temps réel";
+  }
+
+  async function basculerMaintenanceRapide(active) {
+    elBtnMaintToggle.disabled = true;
+    elBtnMaintApply.disabled = true;
+    setFeedback("Mise à jour du mode maintenance…");
+    try {
+      const resp = await fetch("/api/admin/maintenance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          active,
+          motif: elMaintMotif.value.trim(),
+          duree_min: active ? parseInt(elMaintDuree.value, 10) || 0 : 0,
+        }),
+      });
+      if (resp.status === 401) { afficherLogin(); return; }
+      const data = await resp.json();
+      if (!resp.ok) {
+        setFeedback(data.erreur || "Erreur maintenance", true);
+        return;
+      }
+      cfg.maintenance = data.maintenance || cfg.maintenance;
+      renderMaintenance();
+      setFeedback(active ? "Mode maintenance activé (alertes en silence)." : "Mode maintenance désactivé.", false);
+    } catch (err) {
+      setFeedback(`Erreur réseau : ${err.message}`, true);
+    } finally {
+      elBtnMaintToggle.disabled = false;
+      elBtnMaintApply.disabled = false;
+    }
+  }
+
+  elBtnMaintToggle.addEventListener("click", () => {
+    const m = cfg.maintenance || {};
+    const enCours = Boolean(m.active && (m.fin_unix === 0 || Date.now() / 1000 < m.fin_unix));
+    basculerMaintenanceRapide(!enCours);
+  });
+  elBtnMaintApply.addEventListener("click", () => basculerMaintenanceRapide(true));
+
+  elBtnAddFenetre.addEventListener("click", () => {
+    cfg.maintenance = cfg.maintenance || { active: false, fenetres: [] };
+    cfg.maintenance.fenetres = cfg.maintenance.fenetres || [];
+    cfg.maintenance.fenetres.push({ nom: "Sauvegarde nocturne", debut: "03:00", fin: "04:00", jours: [], groupes: [], actif: true });
+    renderMaintenance();
+    setDirty(true);
+  });
+
+  elFenetresList.addEventListener("input", (e) => {
+    const row = e.target.closest(".fenetre-row");
+    const field = e.target.dataset.ffield;
+    if (!row || !field) return;
+    const idx = parseInt(row.dataset.fenIdx, 10);
+    const f = cfg.maintenance.fenetres[idx];
+    if (field === "actif") {
+      f.actif = e.target.checked;
+    } else if (field === "jours" || field === "groupes") {
+      f[field] = e.target.value.split(",").map((x) => x.trim()).filter(Boolean);
+    } else {
+      f[field] = e.target.value;
+    }
+    setDirty(true);
+  });
+
+  elFenetresList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-del-fen]");
+    if (!btn) return;
+    cfg.maintenance.fenetres.splice(parseInt(btn.dataset.delFen, 10), 1);
+    renderMaintenance();
+    setDirty(true);
+  });
+
+  [elPubActif, elPubLatence, elPubTitre, elPubSousTitre].forEach((el) => {
+    el.addEventListener("input", () => {
+      cfg.statut_public = {
+        actif: elPubActif.checked,
+        afficher_latence: elPubLatence.checked,
+        titre: elPubTitre.value.trim(),
+        sous_titre: elPubSousTitre.value.trim(),
+      };
+      setDirty(true);
+    });
+  });
 
   function renderCanaux() {
     const canaux = cfg.alertes.canaux || [];
@@ -258,7 +398,7 @@
                   <div class="admin-probe-item" data-probe-item="${gi}-${si}">
                     <div class="admin-probe-row">
                       <div class="admin-probe-info">
-                        <span class="type-tag">${esc(s.type)}</span>
+                        <span class="type-tag">${esc(s.type)}</span>${s.publique === true ? '<span class="pub-tag">PUBLIC</span>' : ""}
                         <strong>${esc(s.nom)}</strong>
                         <span class="admin-probe-sub" title="${esc(resumeSonde(s))}">${esc(resumeSonde(s))}</span>
                       </div>
@@ -604,6 +744,8 @@
     const fd = new FormData(elProbeForm);
     const type = elPType.value;
     const sonde = { nom: elPNom.value.trim(), type };
+    if (elPPublique.value === "true") sonde.publique = true;
+    else if (elPPublique.value === "false") sonde.publique = false;
     const getStr = (k) => String(fd.get(k) || "").trim();
     const getInt = (k) => {
       const v = parseInt(getStr(k), 10);
@@ -675,6 +817,7 @@
     elModalTitle.textContent = si >= 0 ? "Modifier la sonde" : `Ajouter une sonde — ${cfg.groupes[gi].nom}`;
     elPNom.value = existante.nom || "";
     elPType.value = existante.type || "http";
+    elPPublique.value = existante.publique === true ? "true" : existante.publique === false ? "false" : "auto";
     renderProbeFields(elPType.value, existante);
     elModalTestResult.className = "test-result hidden";
     elModalTestResult.innerHTML = "";
@@ -1110,6 +1253,9 @@
     cfg.alertes = cfg.alertes || { confirmation_echecs: 2, canaux: [] };
     cfg.alertes.canaux = cfg.alertes.canaux || [];
     cfg.groupes = cfg.groupes || [];
+    cfg.maintenance = cfg.maintenance || { active: false, fenetres: [] };
+    cfg.maintenance.fenetres = cfg.maintenance.fenetres || [];
+    cfg.statut_public = cfg.statut_public || { actif: true };
     renderGeneral();
     renderGroups();
     majApercuBulk();

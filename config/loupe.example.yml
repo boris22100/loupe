@@ -5,6 +5,24 @@ general:
   fuseau: "Europe/Paris"
   theme: "bowiz" # bowiz (défaut), sombre, clair
 
+statut_public:
+  actif: true
+  titre: "Statut des services"
+  sous_titre: "Disponibilité en temps réel"
+  afficher_latence: false
+
+maintenance:
+  active: false
+  motif: ""
+  fin_unix: 0
+  fenetres:
+    - nom: "Sauvegardes nocturnes"
+      jours: [] # vide = tous les jours, ou [lun, mar, mer, jeu, ven, sam, dim]
+      debut: "03:00"
+      fin: "03:45"
+      actif: false
+      groupes: [] # vide = toute l'infrastructure
+
 alertes:
   confirmation_echecs: 2
   canaux:
@@ -57,6 +75,7 @@ groupes:
     sondes:
       - nom: "Ma Page de Liens"
         type: pangolin
+        publique: true
         url: "https://example.org"
         verifier_tls: true
         sso_actif: false

@@ -40,6 +40,8 @@
   const elScanInfo = document.getElementById("scan-info");
   const elGroupTabs = document.getElementById("group-tabs");
   const elGroupes = document.getElementById("groupes");
+  const elDashMaint = document.getElementById("dash-maint");
+  const elNavStatut = document.getElementById("nav-statut");
   const elFooterVersion = document.getElementById("footer-version");
   const elFooterUptime = document.getElementById("footer-uptime");
 
@@ -69,7 +71,7 @@
   let dernierDetail = null;
   let themeServeurApplique = false;
 
-  elFooterVersion.textContent = "Loupe v0.4.1";
+  elFooterVersion.textContent = "Loupe v0.5.0";
 
   function cssVar(nom) {
     return getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
@@ -333,6 +335,19 @@
     }
     elFooterUptime.textContent = fmtUptime(etat.demarrage_unix);
 
+    if (elNavStatut) {
+      elNavStatut.classList.toggle("hidden", etat.statut_public_actif === false);
+    }
+    if (elDashMaint) {
+      if (etat.maintenance && etat.maintenance.active) {
+        const modeTxt = etat.maintenance.automatique ? "Fenêtre planifiée" : "Mode manuel";
+        const finTxt = etat.maintenance.fin_unix ? ` · Fin : ${fmtHeure(etat.maintenance.fin_unix, true)}` : "";
+        elDashMaint.innerHTML = `<strong>Maintenance active (${esc(modeTxt)}) :</strong> ${esc(etat.maintenance.motif || "Alertes en silence")}${esc(finTxt)} — les alertes sont temporairement désactivées.`;
+        elDashMaint.classList.remove("hidden");
+      } else {
+        elDashMaint.classList.add("hidden");
+      }
+    }
     renderVueOnglets(etat);
 
     if (sondeActiveID) {

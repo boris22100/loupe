@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/engine"
@@ -100,18 +101,25 @@ func main() {
 	defer stop()
 
 	broker := server.NouveauBroker()
-	moteur := engine.Nouveau(cfg, store, broker.Diffuser)
+	brokerPublic := server.NouveauBroker()
+	var moteur *engine.Moteur
+	moteur = engine.Nouveau(cfg, store, func(etat engine.EtatGlobal) {
+		broker.Diffuser(etat)
+		if moteur != nil {
+			brokerPublic.Diffuser(moteur.EtatPublic())
+		}
+	})
 	go moteur.Demarrer(ctx)
 	go surveillerConfig(ctx, configPath, moteur)
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.NouveauHandler(moteur, broker, configPath),
+		Handler:           server.NouveauHandler(moteur, broker, brokerPublic, configPath),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
 	go func() {
-		log.Printf("Loupe v0.4.1 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
+		log.Printf("Loupe v0.5.0 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Erreur serveur HTTP : %v", err)
 		}
