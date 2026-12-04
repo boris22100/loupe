@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/logo.svg" width="84" alt="Logo Loupe">
+</p>
+
 # Loupe
 
 Tableau de bord d'observabilité léger, auto-hébergé et en français. Compilé en un unique binaire statique Go (interface embarquée, SQLite en mode WAL, flux temps réel SSE), sans base externe ni dépendance lourde.

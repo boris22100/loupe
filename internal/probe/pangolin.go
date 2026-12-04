@@ -134,7 +134,7 @@ func verifierExternePangolin(ctx context.Context, rawURL string, verifierTLS, ss
 	if err != nil {
 		return sousResultat{statut: "erreur", texte: "Ext requête invalide"}
 	}
-	req.Header.Set("User-Agent", "Loupe/0.4.0")
+	req.Header.Set("User-Agent", "Loupe/0.4.1")
 
 	resp, err := client.Do(req)
 	ms := time.Since(debut).Milliseconds()
@@ -223,7 +223,7 @@ func verifierInternePangolin(ctx context.Context, cible, extHost string) sousRes
 			req.Host = extHost
 		}
 		req.Header.Set("X-Forwarded-Proto", "https")
-		req.Header.Set("User-Agent", "Loupe/0.4.0")
+		req.Header.Set("User-Agent", "Loupe/0.4.1")
 
 		resp, err := client.Do(req)
 		ms := time.Since(debut).Milliseconds()
