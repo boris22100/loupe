@@ -1525,6 +1525,7 @@ return;
 elLoginPass.value = "";
 afficherAdmin(data.utilisateur);
 await chargerConfig();
+await chargerAgentsMeta();
 } catch (err) {
 elLoginError.textContent = `Erreur réseau : ${err.message}`;
 elLoginError.classList.remove("hidden");
