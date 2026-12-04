@@ -3,6 +3,8 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,9 +15,11 @@ import (
 )
 
 type Config struct {
-	General General  `yaml:"general" json:"general"`
-	Alertes Alertes  `yaml:"alertes" json:"alertes"`
-	Groupes []Groupe `yaml:"groupes" json:"groupes"`
+	General      General      `yaml:"general" json:"general"`
+	StatutPublic StatutPublic `yaml:"statut_public,omitempty" json:"statut_public"`
+	Maintenance  Maintenance  `yaml:"maintenance,omitempty" json:"maintenance"`
+	Alertes      Alertes      `yaml:"alertes" json:"alertes"`
+	Groupes      []Groupe     `yaml:"groupes" json:"groupes"`
 }
 
 type General struct {
@@ -24,6 +28,29 @@ type General struct {
 	Intervalle string `yaml:"intervalle" json:"intervalle"`
 	Fuseau     string `yaml:"fuseau,omitempty" json:"fuseau"`
 	Theme      string `yaml:"theme,omitempty" json:"theme"`
+}
+
+type StatutPublic struct {
+	Actif           *bool  `yaml:"actif,omitempty" json:"actif"`
+	Titre           string `yaml:"titre,omitempty" json:"titre"`
+	SousTitre       string `yaml:"sous_titre,omitempty" json:"sous_titre"`
+	AfficherLatence bool   `yaml:"afficher_latence,omitempty" json:"afficher_latence"`
+}
+
+type Maintenance struct {
+	Active   bool                 `yaml:"active" json:"active"`
+	Motif    string               `yaml:"motif,omitempty" json:"motif,omitempty"`
+	FinUnix  int64                `yaml:"fin_unix,omitempty" json:"fin_unix,omitempty"`
+	Fenetres []FenetreMaintenance `yaml:"fenetres,omitempty" json:"fenetres,omitempty"`
+}
+
+type FenetreMaintenance struct {
+	Nom     string   `yaml:"nom" json:"nom"`
+	Jours   []string `yaml:"jours,omitempty" json:"jours,omitempty"` // lun, mar, mer, jeu, ven, sam, dim (vide = tous)
+	Debut   string   `yaml:"debut" json:"debut"`                     // HH:MM
+	Fin     string   `yaml:"fin" json:"fin"`                         // HH:MM
+	Actif   bool     `yaml:"actif" json:"actif"`
+	Groupes []string `yaml:"groupes,omitempty" json:"groupes,omitempty"` // vide = global
 }
 
 type Alertes struct {
@@ -46,6 +73,7 @@ type Sonde struct {
 	ID            string   `yaml:"-" json:"id,omitempty"`
 	Nom           string   `yaml:"nom" json:"nom"`
 	Type          string   `yaml:"type" json:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls, systeme, temperature, pangolin
+	Publique      *bool    `yaml:"publique,omitempty" json:"publique,omitempty"`
 	Cible         string   `yaml:"cible,omitempty" json:"cible,omitempty"`
 	URL           string   `yaml:"url,omitempty" json:"url,omitempty"`
 	CodeAttendu   int      `yaml:"code_attendu,omitempty" json:"code_attendu,omitempty"`
@@ -89,6 +117,50 @@ func normaliserTheme(t string) string {
 	}
 }
 
+func boolPtr(v bool) *bool { return &v }
+
+func (sp StatutPublic) EstActif() bool {
+	if sp.Actif == nil {
+		return true
+	}
+	return *sp.Actif
+}
+
+func estHotePrive(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "" || h == "localhost" || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".arpa") || strings.HasSuffix(h, ".internal") {
+		return true
+	}
+	if !strings.Contains(h, ".") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
+	}
+	return false
+}
+
+// EstSondePublique détermine si une sonde peut être affichée sur /statut.
+// Par défaut (Publique == nil), seules les sondes http/pangolin pointant vers un domaine public sont visibles.
+func EstSondePublique(s Sonde) bool {
+	if s.Publique != nil {
+		return *s.Publique
+	}
+	t := strings.ToLower(strings.TrimSpace(s.Type))
+	if t != "http" && t != "https" && t != "pangolin" {
+		return false
+	}
+	raw := strings.TrimSpace(s.URL)
+	if raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	return !estHotePrive(u.Hostname())
+}
+
 func finaliser(cfg *Config) {
 	if strings.TrimSpace(cfg.General.Nom) == "" {
 		cfg.General.Nom = "Loupe"
@@ -103,6 +175,20 @@ func finaliser(cfg *Config) {
 		cfg.General.Fuseau = "Europe/Paris"
 	}
 	cfg.General.Theme = normaliserTheme(cfg.General.Theme)
+
+	if cfg.StatutPublic.Actif == nil {
+		cfg.StatutPublic.Actif = boolPtr(true)
+	}
+	if strings.TrimSpace(cfg.StatutPublic.Titre) == "" {
+		cfg.StatutPublic.Titre = "Statut des services"
+	}
+	if strings.TrimSpace(cfg.StatutPublic.SousTitre) == "" {
+		cfg.StatutPublic.SousTitre = "Disponibilité en temps réel"
+	}
+
+	if cfg.Maintenance.Fenetres == nil {
+		cfg.Maintenance.Fenetres = []FenetreMaintenance{}
+	}
 
 	if cfg.Alertes.ConfirmationEchecs <= 0 {
 		cfg.Alertes.ConfirmationEchecs = 2
@@ -126,6 +212,14 @@ func finaliser(cfg *Config) {
 }
 
 func validerConfig(cfg *Config) error {
+	for fi, f := range cfg.Maintenance.Fenetres {
+		if _, err := parseHeureMinute(f.Debut); err != nil {
+			return fmt.Errorf("fenêtre de maintenance #%d : heure de début invalide (%w)", fi+1, err)
+		}
+		if _, err := parseHeureMinute(f.Fin); err != nil {
+			return fmt.Errorf("fenêtre de maintenance #%d : heure de fin invalide (%w)", fi+1, err)
+		}
+	}
 	for gi, g := range cfg.Groupes {
 		if strings.TrimSpace(g.Nom) == "" {
 			return fmt.Errorf("le groupe #%d n'a pas de nom", gi+1)

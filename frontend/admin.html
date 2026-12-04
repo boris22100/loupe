@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
   <div class="app">
     <header class="topbar">
       <div class="brand">
@@ -75,7 +76,7 @@
       </form>
     </section>
 
-    <main id="view-admin" class="admin-workspace hidden">
+    <main id="main-content" class="admin-workspace hidden" tabindex="-1">
       <div class="save-bar">
         <div class="save-status">
           <span id="dirty-indicator" class="status-pill">Configuration synchronisée</span>
@@ -136,6 +137,64 @@
             <button id="btn-add-canal" type="button" class="btn-small">+ Canal</button>
           </div>
           <div id="canaux-list" class="canaux-list"></div>
+        </div>
+      </section>
+
+      <!-- Mode Maintenance & fenêtres planifiées -->
+      <section id="maint-card" class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <h2>Maintenance &amp; mise en silence des alertes</h2>
+            <p id="maint-status-line" class="hint-text" style="margin:4px 0 0;">Alertes actives (aucune maintenance manuelle en cours).</p>
+          </div>
+          <button id="btn-maint-toggle" type="button" class="btn-secondary">Activer la maintenance</button>
+        </div>
+
+        <div class="maint-quick">
+          <label class="field">
+            <span>Motif affiché sur le bandeau</span>
+            <input id="maint-motif" type="text" placeholder="Ex: Mises à jour système srv1">
+          </label>
+          <label class="field">
+            <span>Durée rapide</span>
+            <select id="maint-duree">
+              <option value="0">Sans limite (manuel)</option>
+              <option value="30">30 minutes</option>
+              <option value="60" selected>1 heure</option>
+              <option value="120">2 heures</option>
+              <option value="240">4 heures</option>
+            </select>
+          </label>
+          <button id="btn-maint-apply" type="button" class="btn-primary">Appliquer maintenant</button>
+        </div>
+
+        <div class="sub-block">
+          <div class="sub-block-head">
+            <span class="section-title">Fenêtres récurrentes planifiées (ex. sauvegardes nocturnes)</span>
+            <button id="btn-add-fenetre" type="button" class="btn-small">+ Fenêtre</button>
+          </div>
+          <p class="hint-text" style="margin:0 0 8px;">Format : Nom · Début <code>HH:MM</code> · Fin <code>HH:MM</code> · Jours (<code>lun,mar,dim</code> ou vide = tous) · Groupes (vide = tout).</p>
+          <div id="fenetres-list" class="canaux-list"></div>
+        </div>
+      </section>
+
+      <!-- Page de statut publique (/statut) -->
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <h2>Page de statut publique (<code>/statut</code>)</h2>
+          <a href="/statut" target="_blank" rel="noopener" class="btn-small">Ouvrir /statut ↗</a>
+        </div>
+        <div class="form-grid-4">
+          <label class="check-field"><input id="pub-actif" type="checkbox" checked> Activer /statut</label>
+          <label class="check-field"><input id="pub-latence" type="checkbox"> Afficher la latence publique</label>
+          <label class="field">
+            <span>Titre public</span>
+            <input id="pub-cfg-titre" type="text" placeholder="Statut des services">
+          </label>
+          <label class="field">
+            <span>Sous-titre public</span>
+            <input id="pub-cfg-sous-titre" type="text" placeholder="Disponibilité en temps réel">
+          </label>
         </div>
       </section>
 
@@ -267,7 +326,7 @@
     </main>
 
     <footer class="footer">
-      <span>Loupe v0.4.1 · Administration</span>
+      <span>Loupe v0.5.0 · Administration</span>
       <span id="admin-user-label">—</span>
     </footer>
   </div>
@@ -301,6 +360,15 @@
             </select>
           </label>
         </div>
+
+        <label class="field">
+          <span>Visibilité sur la page publique (/statut)</span>
+          <select id="p-publique">
+            <option value="auto">Automatique (uniquement web public)</option>
+            <option value="true">Toujours afficher sur /statut</option>
+            <option value="false">Toujours masquer sur /statut</option>
+          </select>
+        </label>
 
         <div id="p-dynamic-fields" class="form-stack"></div>
 

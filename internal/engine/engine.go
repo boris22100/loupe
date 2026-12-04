@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"log"
+	"math"
 	"sync"
 	"time"
 
@@ -21,31 +22,66 @@ type EtatSonde struct {
 	Valeur     string   `json:"valeur"`
 	LatenceMs  int64    `json:"latence_ms"`
 	Historique []string `json:"historique"`
+	Publique   bool     `json:"publique"`
 }
 
 type EtatGroupe struct {
-	Nom     string      `json:"nom"`
-	Statut  string      `json:"statut"` // ok, degrade, erreur, vide
-	Ok      int         `json:"ok"`
-	Degrade int         `json:"degrade"`
-	Erreur  int         `json:"erreur"`
-	Total   int         `json:"total"`
-	Sondes  []EtatSonde `json:"sondes"`
+	Nom           string      `json:"nom"`
+	Statut        string      `json:"statut"` // ok, degrade, erreur, vide
+	EnMaintenance bool        `json:"en_maintenance"`
+	Ok            int         `json:"ok"`
+	Degrade       int         `json:"degrade"`
+	Erreur        int         `json:"erreur"`
+	Total         int         `json:"total"`
+	Sondes        []EtatSonde `json:"sondes"`
 }
 
 type EtatGlobal struct {
-	Nom             string       `json:"nom"`
-	SousTitre       string       `json:"sous_titre"`
-	Theme           string       `json:"theme"`
-	IntervalleSec   int          `json:"intervalle_sec"`
-	StatutGlobal    string       `json:"statut_global"` // ok, degrade, erreur, vide
-	TotalOk         int          `json:"total_ok"`
-	TotalDegrade    int          `json:"total_degrade"`
-	TotalErreur     int          `json:"total_erreur"`
-	DernierBalayage int64        `json:"dernier_balayage_unix"`
-	DureeBalayageMs int64        `json:"duree_balayage_ms"`
-	DemarrageUnix   int64        `json:"demarrage_unix"`
-	Groupes         []EtatGroupe `json:"groupes"`
+	Nom             string                   `json:"nom"`
+	SousTitre       string                   `json:"sous_titre"`
+	Theme           string                   `json:"theme"`
+	StatutPublicOn  bool                     `json:"statut_public_actif"`
+	Maintenance     config.StatutMaintenance `json:"maintenance"`
+	IntervalleSec   int                      `json:"intervalle_sec"`
+	StatutGlobal    string                   `json:"statut_global"` // ok, degrade, erreur, vide
+	TotalOk         int                      `json:"total_ok"`
+	TotalDegrade    int                      `json:"total_degrade"`
+	TotalErreur     int                      `json:"total_erreur"`
+	DernierBalayage int64                    `json:"dernier_balayage_unix"`
+	DureeBalayageMs int64                    `json:"duree_balayage_ms"`
+	DemarrageUnix   int64                    `json:"demarrage_unix"`
+	Groupes         []EtatGroupe             `json:"groupes"`
+}
+
+// Structures strictement expurgées pour /statut (aucune adresse interne, aucun détail technique sensible)
+type SondePublique struct {
+	Nom              string   `json:"nom"`
+	Statut           string   `json:"statut"` // ok, degrade, erreur, maintenance
+	LatenceMs        *int64   `json:"latence_ms,omitempty"`
+	DisponibilitePct float64  `json:"disponibilite_pct"`
+	Historique       []string `json:"historique"`
+}
+
+type GroupePublic struct {
+	Nom           string          `json:"nom"`
+	Statut        string          `json:"statut"`
+	EnMaintenance bool            `json:"en_maintenance"`
+	Ok            int             `json:"ok"`
+	Total         int             `json:"total"`
+	Sondes        []SondePublique `json:"sondes"`
+}
+
+type EtatPublic struct {
+	Titre           string                   `json:"titre"`
+	SousTitre       string                   `json:"sous_titre"`
+	Theme           string                   `json:"theme"`
+	StatutGlobal    string                   `json:"statut_global"` // ok, degrade, erreur, maintenance, vide
+	Maintenance     config.StatutMaintenance `json:"maintenance"`
+	TotalOk         int                      `json:"total_ok"`
+	TotalDegrade    int                      `json:"total_degrade"`
+	TotalErreur     int                      `json:"total_erreur"`
+	DernierBalayage int64                    `json:"dernier_balayage_unix"`
+	Groupes         []GroupePublic           `json:"groupes"`
 }
 
 type Moteur struct {
@@ -61,7 +97,7 @@ type Moteur struct {
 }
 
 func Nouveau(cfg *config.Config, store *storage.Store, onUpdate func(EtatGlobal)) *Moteur {
-	return &Moteur{
+	m := &Moteur{
 		cfg:       cfg,
 		store:     store,
 		alertes:   alert.Nouveau(cfg.Alertes),
@@ -69,18 +105,155 @@ func Nouveau(cfg *config.Config, store *storage.Store, onUpdate func(EtatGlobal)
 		onUpdate:  onUpdate,
 		reloadCh:  make(chan struct{}, 1),
 	}
-}
-
-func (m *Moteur) Etat() EtatGlobal {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.etat
+	m.etat = EtatGlobal{
+		Nom:            cfg.General.Nom,
+		SousTitre:      cfg.General.SousTitre,
+		Theme:          cfg.General.Theme,
+		StatutPublicOn: cfg.StatutPublic.EstActif(),
+		Maintenance:    cfg.Maintenance.Evaluer(time.Now(), cfg.General.Fuseau, ""),
+		IntervalleSec:  int(cfg.IntervalleDuration().Seconds()),
+		StatutGlobal:   "vide",
+		DemarrageUnix:  m.demarrage.Unix(),
+		Groupes:        []EtatGroupe{},
+	}
+	return m
 }
 
 func (m *Moteur) configActuelle() *config.Config {
 	m.cfgMu.RLock()
 	defer m.cfgMu.RUnlock()
 	return m.cfg
+}
+
+func (m *Moteur) StatutPublicActif() bool {
+	return m.configActuelle().StatutPublic.EstActif()
+}
+
+func (m *Moteur) Etat() EtatGlobal {
+	cfg := m.configActuelle()
+	m.mu.RLock()
+	e := m.etat
+	m.mu.RUnlock()
+	e.Maintenance = cfg.Maintenance.Evaluer(time.Now(), cfg.General.Fuseau, "")
+	e.StatutPublicOn = cfg.StatutPublic.EstActif()
+	return e
+}
+
+func (m *Moteur) EtatPublic() EtatPublic {
+	cfg := m.configActuelle()
+	etat := m.Etat()
+	now := time.Now()
+	maintGlobale := cfg.Maintenance.Evaluer(now, cfg.General.Fuseau, "")
+
+	groupes := make([]GroupePublic, 0, len(etat.Groupes))
+	totalOk, totalDegrade, totalErreur := 0, 0, 0
+
+	for _, g := range etat.Groupes {
+		maintGrp := cfg.Maintenance.Evaluer(now, cfg.General.Fuseau, g.Nom)
+		enMaint := maintGlobale.Active || maintGrp.Active
+
+		sondesPub := make([]SondePublique, 0, len(g.Sondes))
+		okGrp, degGrp, errGrp := 0, 0, 0
+
+		for _, s := range g.Sondes {
+			if !s.Publique {
+				continue
+			}
+
+			st := s.Statut
+			if enMaint && st != "ok" {
+				st = "maintenance"
+			}
+
+			switch st {
+			case "ok":
+				okGrp++
+				totalOk++
+			case "degrade", "maintenance":
+				degGrp++
+				totalDegrade++
+			default:
+				errGrp++
+				totalErreur++
+			}
+
+			dispo := 100.0
+			if len(s.Historique) > 0 {
+				bon := 0
+				for _, h := range s.Historique {
+					if h == "ok" || h == "degrade" {
+						bon++
+					}
+				}
+				dispo = math.Round((float64(bon)/float64(len(s.Historique)))*1000) / 10
+			} else if st == "erreur" {
+				dispo = 0
+			}
+
+			var latPtr *int64
+			if cfg.StatutPublic.AfficherLatence {
+				v := s.LatenceMs
+				latPtr = &v
+			}
+
+			histCopie := append([]string(nil), s.Historique...)
+			sondesPub = append(sondesPub, SondePublique{
+				Nom:              s.Nom,
+				Statut:           st,
+				LatenceMs:        latPtr,
+				DisponibilitePct: dispo,
+				Historique:       histCopie,
+			})
+		}
+
+		if len(sondesPub) == 0 {
+			continue
+		}
+
+		stGrp := "ok"
+		switch {
+		case errGrp > 0:
+			stGrp = "erreur"
+		case enMaint:
+			stGrp = "maintenance"
+		case degGrp > 0:
+			stGrp = "degrade"
+		}
+
+		groupes = append(groupes, GroupePublic{
+			Nom:           g.Nom,
+			Statut:        stGrp,
+			EnMaintenance: enMaint,
+			Ok:            okGrp,
+			Total:         len(sondesPub),
+			Sondes:        sondesPub,
+		})
+	}
+
+	stGlobal := "ok"
+	switch {
+	case totalOk == 0 && totalDegrade == 0 && totalErreur == 0:
+		stGlobal = "vide"
+	case totalErreur > 0:
+		stGlobal = "erreur"
+	case maintGlobale.Active:
+		stGlobal = "maintenance"
+	case totalDegrade > 0:
+		stGlobal = "degrade"
+	}
+
+	return EtatPublic{
+		Titre:           cfg.StatutPublic.Titre,
+		SousTitre:       cfg.StatutPublic.SousTitre,
+		Theme:           cfg.General.Theme,
+		StatutGlobal:    stGlobal,
+		Maintenance:     maintGlobale,
+		TotalOk:         totalOk,
+		TotalDegrade:    totalDegrade,
+		TotalErreur:     totalErreur,
+		DernierBalayage: etat.DernierBalayage,
+		Groupes:         groupes,
+	}
 }
 
 func (m *Moteur) Recharger(nouvelleCfg *config.Config) {
@@ -94,6 +267,10 @@ func (m *Moteur) Recharger(nouvelleCfg *config.Config) {
 	case m.reloadCh <- struct{}{}:
 	default:
 	}
+}
+
+func (m *Moteur) BalayerMaintenant(ctx context.Context) {
+	m.balayer(ctx)
 }
 
 func (m *Moteur) Demarrer(ctx context.Context) {
@@ -119,8 +296,10 @@ func (m *Moteur) Demarrer(ctx context.Context) {
 		case <-ticker.C:
 			m.balayer(ctx)
 		case <-purgeTicker.C:
-			if err := m.store.Purger(7); err != nil {
-				log.Printf("purge sqlite : %v", err)
+			if m.store != nil {
+				if err := m.store.Purger(7); err != nil {
+					log.Printf("purge sqlite : %v", err)
+				}
 			}
 		}
 	}
@@ -129,33 +308,44 @@ func (m *Moteur) Demarrer(ctx context.Context) {
 func (m *Moteur) balayer(ctx context.Context) {
 	cfg := m.configActuelle()
 	debut := time.Now()
+	maintGlobale := cfg.Maintenance.Evaluer(debut, cfg.General.Fuseau, "")
+
 	groupes := make([]EtatGroupe, len(cfg.Groupes))
 	var wg sync.WaitGroup
 
 	for gi, grp := range cfg.Groupes {
+		maintGrp := cfg.Maintenance.Evaluer(debut, cfg.General.Fuseau, grp.Nom)
+		enMaint := maintGlobale.Active || maintGrp.Active
+
 		groupes[gi] = EtatGroupe{
-			Nom:    grp.Nom,
-			Total:  len(grp.Sondes),
-			Sondes: make([]EtatSonde, len(grp.Sondes)),
+			Nom:           grp.Nom,
+			EnMaintenance: enMaint,
+			Total:         len(grp.Sondes),
+			Sondes:        make([]EtatSonde, len(grp.Sondes)),
 		}
 		for si, sonde := range grp.Sondes {
 			wg.Add(1)
-			go func(gi, si int, nomGroupe string, s config.Sonde) {
+			go func(gi, si int, nomGroupe string, s config.Sonde, silencieux bool) {
 				defer wg.Done()
 				pCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 				defer cancel()
 
 				res := probe.Executer(pCtx, s)
-				_ = m.store.Enregistrer(storage.Releve{
-					SondeID:   s.ID,
-					Statut:    res.Statut,
-					LatenceMs: res.LatenceMs,
-					Detail:    res.Detail,
-					Valeur:    res.Valeur,
-					Date:      time.Now(),
-				})
-				hist, _ := m.store.Historique(s.ID, 16)
-				m.alertes.Evaluer(ctx, nomGroupe, s.ID, s.Nom, res.Statut, res.Detail)
+				var hist []string
+				if m.store != nil {
+					_ = m.store.Enregistrer(storage.Releve{
+						SondeID:   s.ID,
+						Statut:    res.Statut,
+						LatenceMs: res.LatenceMs,
+						Detail:    res.Detail,
+						Valeur:    res.Valeur,
+						Date:      time.Now(),
+					})
+					hist, _ = m.store.Historique(s.ID, 16)
+				}
+				if !silencieux {
+					m.alertes.Evaluer(ctx, nomGroupe, s.ID, s.Nom, res.Statut, res.Detail)
+				}
 
 				groupes[gi].Sondes[si] = EtatSonde{
 					ID:         s.ID,
@@ -166,8 +356,9 @@ func (m *Moteur) balayer(ctx context.Context) {
 					Valeur:     res.Valeur,
 					LatenceMs:  res.LatenceMs,
 					Historique: hist,
+					Publique:   config.EstSondePublique(s),
 				}
-			}(gi, si, grp.Nom, sonde)
+			}(gi, si, grp.Nom, sonde, enMaint)
 		}
 	}
 	wg.Wait()
@@ -218,6 +409,8 @@ func (m *Moteur) balayer(ctx context.Context) {
 		Nom:             cfg.General.Nom,
 		SousTitre:       cfg.General.SousTitre,
 		Theme:           cfg.General.Theme,
+		StatutPublicOn:  cfg.StatutPublic.EstActif(),
+		Maintenance:     maintGlobale,
 		IntervalleSec:   int(cfg.IntervalleDuration().Seconds()),
 		StatutGlobal:    statutGlobal,
 		TotalOk:         totalOk,
