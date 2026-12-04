@@ -42,6 +42,10 @@ func TestGreenITBudgetPoidsEtZeroCDN(t *testing.T) {
 		t.Fatalf("parcours frontend embed : %v", err)
 	}
 
+	if totalBytes > budgetMaxBytes {
+		t.Errorf("Green IT : poids total non compressé = %d octets (budget max %d octets)", totalBytes, budgetMaxBytes)
+	}
+
 	var gzBuf bytes.Buffer
 	gw, _ := gzip.NewWriterLevel(&gzBuf, gzip.DefaultCompression)
 	_ = fs.WalkDir(Fichiers, ".", func(path string, d fs.DirEntry, err error) error {
