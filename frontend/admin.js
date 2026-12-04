@@ -49,6 +49,24 @@
   const elCanauxList = document.getElementById("canaux-list");
   const elBtnAddCanal = document.getElementById("btn-add-canal");
 
+  // Pangolin
+  const elPgFile = document.getElementById("pg-file");
+  const elPgText = document.getElementById("pg-text");
+  const elPgGroup = document.getElementById("pg-group");
+  const elPgNewGroupWrap = document.getElementById("pg-new-group-wrap");
+  const elPgNewGroup = document.getElementById("pg-new-group");
+  const elPgSiteFilter = document.getElementById("pg-site-filter");
+  const elPgWithInternal = document.getElementById("pg-with-internal");
+  const elPgSkipDup = document.getElementById("pg-skip-dup");
+  const elPgSummary = document.getElementById("pg-summary");
+  const elPgError = document.getElementById("pg-error");
+  const elPgPreview = document.getElementById("pg-preview");
+  const elPgBtnParse = document.getElementById("pg-btn-parse");
+  const elPgBtnAll = document.getElementById("pg-btn-all");
+  const elPgBtnNone = document.getElementById("pg-btn-none");
+  const elPgBtnImport = document.getElementById("pg-btn-import");
+
+  // Bulk
   const elBulkFile = document.getElementById("bulk-file");
   const elBulkGroup = document.getElementById("bulk-group");
   const elBulkNewGroupWrap = document.getElementById("bulk-new-group-wrap");
@@ -85,6 +103,7 @@
   let dirty = false;
   let editCtx = null;
   let bulkParsed = [];
+  let pgData = null; // { org, sites, ressources: [{..., checked}] }
 
   function esc(str) {
     return String(str ?? "")
@@ -120,6 +139,13 @@
 
   function resumeSonde(s) {
     switch (s.type) {
+      case "pangolin": {
+        const parts = [];
+        if (s.url) parts.push(s.url);
+        if (s.cible_interne) parts.push(`→ ${s.cible_interne}`);
+        if (s.sso_actif) parts.push("[SSO]");
+        return parts.join(" ") || "—";
+      }
       case "http": return s.url || "—";
       case "tcp":
       case "ping":
@@ -156,9 +182,7 @@
       throw new Error("Session expirée");
     }
     const data = await resp.json();
-    if (!resp.ok) {
-      throw new Error(data.erreur || `HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(data.erreur || `HTTP ${resp.status}`);
     return data;
   }
 
@@ -196,23 +220,31 @@
       .join("");
   }
 
-  function renderBulkGroupSelect() {
-    const current = elBulkGroup.value;
+  function populateGroupSelect(selectEl, wrapEl, defaultNew) {
+    const current = selectEl.value;
     const opts = (cfg.groupes || [])
       .map((g, idx) => `<option value="${idx}">${esc(g.nom)} (${(g.sondes || []).length})</option>`)
       .join("");
-    elBulkGroup.innerHTML = opts + '<option value="__new__">+ Créer un nouveau groupe…</option>';
-    if (current && Array.from(elBulkGroup.options).some((o) => o.value === current)) {
-      elBulkGroup.value = current;
+    selectEl.innerHTML = opts + '<option value="__new__">+ Créer un nouveau groupe…</option>';
+    if (current && Array.from(selectEl.options).some((o) => o.value === current)) {
+      selectEl.value = current;
+    } else if (defaultNew) {
+      const idxPg = (cfg.groupes || []).findIndex((g) => g.nom.toUpperCase().includes("PANGOLIN"));
+      selectEl.value = idxPg >= 0 ? String(idxPg) : "__new__";
     }
-    elBulkNewGroupWrap.classList.toggle("hidden", elBulkGroup.value !== "__new__");
+    wrapEl.classList.toggle("hidden", selectEl.value !== "__new__");
+  }
+
+  function renderGroupSelects() {
+    populateGroupSelect(elBulkGroup, elBulkNewGroupWrap, false);
+    populateGroupSelect(elPgGroup, elPgNewGroupWrap, true);
   }
 
   function renderGroups() {
-    renderBulkGroupSelect();
+    renderGroupSelects();
     const groupes = cfg.groupes || [];
     if (groupes.length === 0) {
-      elAdminGroups.innerHTML = '<div class="muted-text">Aucun groupe configuré. Ajoute un groupe ci-dessus ou via l\'import en masse.</div>';
+      elAdminGroups.innerHTML = '<div class="muted-text">Aucun groupe configuré. Ajoute un groupe ci-dessus ou importe un blueprint Pangolin.</div>';
       return;
     }
 
@@ -228,7 +260,7 @@
                       <div class="admin-probe-info">
                         <span class="type-tag">${esc(s.type)}</span>
                         <strong>${esc(s.nom)}</strong>
-                        <span class="admin-probe-sub">${esc(resumeSonde(s))}</span>
+                        <span class="admin-probe-sub" title="${esc(resumeSonde(s))}">${esc(resumeSonde(s))}</span>
                       </div>
                       <div class="save-actions">
                         <button type="button" class="btn-small" data-act="test-probe" data-gi="${gi}" data-si="${si}">Tester</button>
@@ -263,11 +295,235 @@
       .join("");
   }
 
+  // --- Import Blueprint Pangolin ---
+  function ressourcesVisiblesPg() {
+    if (!pgData) return [];
+    const filtre = elPgSiteFilter.value;
+    return pgData.ressources.filter((r) => filtre === "__all__" || r.site === filtre);
+  }
+
+  function renderPgPreview() {
+    if (!pgData) {
+      elPgPreview.innerHTML = "";
+      elPgBtnImport.disabled = true;
+      elPgBtnAll.classList.add("hidden");
+      elPgBtnNone.classList.add("hidden");
+      return;
+    }
+
+    const visibles = ressourcesVisiblesPg();
+    const coches = visibles.filter((r) => r.checked).length;
+    const orgTxt = pgData.org ? ` (org : ${pgData.org})` : "";
+    elPgSummary.textContent = `${visibles.length} ressource(s) affichée(s)${orgTxt} · ${coches} sélectionnée(s)`;
+    elPgBtnImport.disabled = coches === 0;
+    elPgBtnImport.textContent = coches > 0 ? `Importer la sélection (${coches})` : "Importer la sélection";
+    elPgBtnAll.classList.remove("hidden");
+    elPgBtnNone.classList.remove("hidden");
+
+    const showInt = elPgWithInternal.checked;
+
+    elPgPreview.innerHTML = visibles
+      .map(
+        (r) => `
+          <label class="pg-row ${r.actif ? "" : "pg-disabled"}">
+            <input type="checkbox" class="pg-row-check" data-pg-slug="${esc(r.slug)}" ${r.checked ? "checked" : ""}>
+            <div class="pg-row-main">
+              <div class="pg-row-top">
+                <strong>${esc(r.nom)}</strong>
+                <span class="type-tag">${esc(r.mode)}</span>
+                ${r.sso_actif ? '<span class="sso-tag">SSO</span>' : ""}
+                ${!r.actif ? '<span class="type-tag">DÉSACTIVÉ</span>' : ""}
+                ${r.site ? `<span class="site-tag">${esc(r.site)}</span>` : ""}
+              </div>
+              <div class="pg-row-targets">
+                <span>${esc(r.url || "(pas d'URL HTTP)")}</span>
+                ${r.cible_interne && (showInt || !r.url) ? `<span class="pg-arrow">→ ${esc(r.cible_interne)}</span>` : ""}
+              </div>
+            </div>
+          </label>
+        `
+      )
+      .join("");
+  }
+
+  async function analyserBlueprintTexte(contenu) {
+    elPgError.classList.add("hidden");
+    if (!contenu.trim()) {
+      pgData = null;
+      elPgSummary.textContent = "Charge un fichier blueprints.yaml ou colle son contenu puis analyse.";
+      renderPgPreview();
+      return;
+    }
+
+    elPgBtnParse.disabled = true;
+    elPgSummary.textContent = "Analyse du blueprint Pangolin…";
+    try {
+      const resp = await fetch("/api/admin/pangolin/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-yaml; charset=utf-8" },
+        body: contenu,
+      });
+      if (resp.status === 401) {
+        afficherLogin();
+        return;
+      }
+      const data = await resp.json();
+      if (!resp.ok) {
+        pgData = null;
+        elPgError.textContent = data.erreur || "Impossible d'analyser ce blueprint.";
+        elPgError.classList.remove("hidden");
+        elPgSummary.textContent = "Analyse échouée.";
+        renderPgPreview();
+        return;
+      }
+
+      data.ressources = (data.ressources || []).map((r) => ({
+        ...r,
+        checked: Boolean(r.actif),
+      }));
+      pgData = data;
+
+      elPgSiteFilter.innerHTML =
+        '<option value="__all__">Tous les sites</option>' +
+        (data.sites || []).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+
+      if (data.org && elPgNewGroup.value.trim() === "PANGOLIN") {
+        elPgNewGroup.value = "PANGOLIN";
+      }
+      renderPgPreview();
+    } catch (err) {
+      elPgError.textContent = `Erreur réseau : ${err.message}`;
+      elPgError.classList.remove("hidden");
+    } finally {
+      elPgBtnParse.disabled = false;
+    }
+  }
+
+  elPgFile.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const texte = String(reader.result || "");
+      elPgText.value = texte;
+      analyserBlueprintTexte(texte);
+      elPgFile.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  elPgBtnParse.addEventListener("click", () => analyserBlueprintTexte(elPgText.value));
+  elPgGroup.addEventListener("change", () => {
+    elPgNewGroupWrap.classList.toggle("hidden", elPgGroup.value !== "__new__");
+  });
+  elPgSiteFilter.addEventListener("change", renderPgPreview);
+  elPgWithInternal.addEventListener("change", renderPgPreview);
+
+  elPgPreview.addEventListener("change", (e) => {
+    if (!pgData || !e.target.dataset.pgSlug) return;
+    const item = pgData.ressources.find((r) => r.slug === e.target.dataset.pgSlug);
+    if (item) {
+      item.checked = e.target.checked;
+      renderPgPreview();
+    }
+  });
+
+  elPgBtnAll.addEventListener("click", () => {
+    ressourcesVisiblesPg().forEach((r) => { r.checked = true; });
+    renderPgPreview();
+  });
+
+  elPgBtnNone.addEventListener("click", () => {
+    ressourcesVisiblesPg().forEach((r) => { r.checked = false; });
+    renderPgPreview();
+  });
+
+  elPgBtnImport.addEventListener("click", () => {
+    if (!pgData) return;
+    const selection = ressourcesVisiblesPg().filter((r) => r.checked);
+    if (selection.length === 0) return;
+
+    let gi;
+    if (elPgGroup.value === "__new__") {
+      const nom = elPgNewGroup.value.trim() || "PANGOLIN";
+      cfg.groupes.push({ nom: nom.toUpperCase(), sondes: [] });
+      gi = cfg.groupes.length - 1;
+    } else {
+      gi = parseInt(elPgGroup.value, 10);
+    }
+    if (!cfg.groupes[gi]) return;
+
+    const existURLs = new Set();
+    const existNoms = new Set();
+    if (elPgSkipDup.checked) {
+      for (const g of cfg.groupes) {
+        for (const s of g.sondes || []) {
+          if (s.url) existURLs.add(s.url.toLowerCase().replace(/\/+$/, ""));
+          if (s.nom) existNoms.add(s.nom.toLowerCase().trim());
+        }
+      }
+    }
+
+    const withInt = elPgWithInternal.checked;
+    let ajoutes = 0;
+    let ignores = 0;
+
+    for (const r of selection) {
+      const normURL = (r.url || "").toLowerCase().replace(/\/+$/, "");
+      const normNom = (r.nom || "").toLowerCase().trim();
+      if (elPgSkipDup.checked && ((normURL && existURLs.has(normURL)) || (!normURL && existNoms.has(normNom)))) {
+        ignores++;
+        continue;
+      }
+
+      const sonde = {
+        nom: r.nom,
+        type: "pangolin",
+      };
+      if (r.url) sonde.url = r.url;
+      if (r.verifier_tls) sonde.verifier_tls = true;
+      if (r.sso_actif) sonde.sso_actif = true;
+      if (r.cible_interne && (withInt || !r.url)) sonde.cible_interne = r.cible_interne;
+      if (r.site) sonde.site_pangolin = r.site;
+
+      cfg.groupes[gi].sondes.push(sonde);
+      if (normURL) existURLs.add(normURL);
+      existNoms.add(normNom);
+      ajoutes++;
+    }
+
+    renderGroups();
+    elPgGroup.value = String(gi);
+    elPgNewGroupWrap.classList.add("hidden");
+
+    if (ajoutes > 0) {
+      setDirty(true);
+      const dupMsg = ignores > 0 ? ` (${ignores} doublon(s) ignoré(s))` : "";
+      setFeedback(`${ajoutes} ressource(s) Pangolin ajoutée(s)${dupMsg} — pense à enregistrer.`, false);
+    } else {
+      setFeedback(`Aucune nouvelle sonde ajoutée (${ignores} doublon(s) déjà présent(s)).`, false);
+    }
+  });
+
+  // --- Modale édition manuelle d'une sonde ---
   function renderProbeFields(type, s = {}) {
     const val = (k, def = "") => (s[k] !== undefined && s[k] !== null && s[k] !== "" ? s[k] : def);
     let html = "";
 
     switch (type) {
+      case "pangolin":
+        html = `
+          <label class="field"><span>URL publique Pangolin (https://...)</span><input name="url" type="text" value="${esc(val("url"))}" placeholder="https://borismallach.fr"></label>
+          <label class="field"><span>Cible interne (http://, https:// ou tcp://hôte:port)</span><input name="cible_interne" type="text" value="${esc(val("cible_interne"))}" placeholder="https://linkstack-linkstack-1:443"></label>
+          <div class="form-grid-2">
+            <label class="field"><span>Site Pangolin (optionnel)</span><input name="site_pangolin" type="text" value="${esc(val("site_pangolin"))}" placeholder="favorable-gunnisons-prairie-dog"></label>
+            <label class="field"><span>Code HTTP attendu (0 = auto)</span><input name="code_attendu" type="number" value="${esc(val("code_attendu"))}"></label>
+          </div>
+          <div class="form-grid-2">
+            <label class="check-field"><input name="verifier_tls" type="checkbox" ${s.verifier_tls !== false ? "checked" : ""}> Vérifier l'expiration TLS</label>
+            <label class="check-field"><input name="sso_actif" type="checkbox" ${s.sso_actif ? "checked" : ""}> Protégé par SSO Pangolin</label>
+          </div>`;
+        break;
       case "http":
         html = `
           <label class="field"><span>URL (http:// ou https://)</span><input name="url" type="text" required value="${esc(val("url"))}" placeholder="https://example.org"></label>
@@ -355,6 +611,14 @@
     };
 
     switch (type) {
+      case "pangolin":
+        if (getStr("url")) sonde.url = getStr("url");
+        if (getStr("cible_interne")) sonde.cible_interne = getStr("cible_interne");
+        if (getStr("site_pangolin")) sonde.site_pangolin = getStr("site_pangolin");
+        if (getInt("code_attendu")) sonde.code_attendu = getInt("code_attendu");
+        sonde.verifier_tls = elProbeForm.querySelector('input[name="verifier_tls"]')?.checked || false;
+        sonde.sso_actif = elProbeForm.querySelector('input[name="sso_actif"]')?.checked || false;
+        break;
       case "http":
         sonde.url = getStr("url");
         if (getInt("code_attendu")) sonde.code_attendu = getInt("code_attendu");
@@ -764,7 +1028,7 @@
     if (e.target.dataset.groupName !== undefined) {
       const gi = parseInt(e.target.dataset.groupName, 10);
       cfg.groupes[gi].nom = e.target.value;
-      renderBulkGroupSelect();
+      renderGroupSelects();
       setDirty(true);
     }
   });

@@ -53,15 +53,12 @@ groupes:
         serveur: "192.168.1.2"
         domaine: "example.org"
 
-  - nom: "SERVICES WEB"
+  - nom: "PANGOLIN"
     sondes:
-      - nom: "Portail principal"
-        type: http
+      - nom: "Ma Page de Liens"
+        type: pangolin
         url: "https://example.org"
-        code_attendu: 200
         verifier_tls: true
-      - nom: "Certificat IMAPS"
-        type: tls
-        cible: "mail.example.org:993"
-        jours_alerte: 14
-        jours_critique: 3
+        sso_actif: false
+        cible_interne: "https://linkstack:443"
+        site_pangolin: "mon-site-principal"

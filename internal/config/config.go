@@ -45,11 +45,14 @@ type Groupe struct {
 type Sonde struct {
 	ID            string   `yaml:"-" json:"id,omitempty"`
 	Nom           string   `yaml:"nom" json:"nom"`
-	Type          string   `yaml:"type" json:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls, systeme, temperature
+	Type          string   `yaml:"type" json:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls, systeme, temperature, pangolin
 	Cible         string   `yaml:"cible,omitempty" json:"cible,omitempty"`
 	URL           string   `yaml:"url,omitempty" json:"url,omitempty"`
 	CodeAttendu   int      `yaml:"code_attendu,omitempty" json:"code_attendu,omitempty"`
 	VerifierTLS   bool     `yaml:"verifier_tls,omitempty" json:"verifier_tls,omitempty"`
+	CibleInterne  string   `yaml:"cible_interne,omitempty" json:"cible_interne,omitempty"`
+	SSOActif      bool     `yaml:"sso_actif,omitempty" json:"sso_actif,omitempty"`
+	SitePangolin  string   `yaml:"site_pangolin,omitempty" json:"site_pangolin,omitempty"`
 	NomServeur    string   `yaml:"nom_serveur,omitempty" json:"nom_serveur,omitempty"`
 	JoursAlerte   int      `yaml:"jours_alerte,omitempty" json:"jours_alerte,omitempty"`
 	JoursCritique int      `yaml:"jours_critique,omitempty" json:"jours_critique,omitempty"`
@@ -234,6 +237,8 @@ func ValiderEtSauvegarderYAML(chemin string, brut []byte) (*Config, error) {
 func EtendreSonde(s Sonde) Sonde {
 	s.Cible = os.ExpandEnv(s.Cible)
 	s.URL = os.ExpandEnv(s.URL)
+	s.CibleInterne = os.ExpandEnv(s.CibleInterne)
+	s.SitePangolin = os.ExpandEnv(s.SitePangolin)
 	s.NomServeur = os.ExpandEnv(s.NomServeur)
 	s.Serveur = os.ExpandEnv(s.Serveur)
 	s.Domaine = os.ExpandEnv(s.Domaine)
