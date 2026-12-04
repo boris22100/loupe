@@ -11,7 +11,7 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-title">
-          <span id="global-dot" class="dot dot-ok"></span>
+          <span id="global-dot" class="dot dot-vide"></span>
           <h1 id="app-nom">Loupe</h1>
           <span class="brand-badge">BoWiz</span>
         </div>
@@ -39,10 +39,13 @@
       </div>
     </header>
 
-    <main id="groupes" class="groupes"></main>
+    <section class="browser-shell" aria-label="Groupes de sondes">
+      <div id="group-tabs" class="browser-tabs" role="tablist"></div>
+      <main id="groupes" class="browser-panel" role="tabpanel"></main>
+    </section>
 
     <footer class="footer">
-      <span id="footer-version">Loupe v0.3.1</span>
+      <span id="footer-version">Loupe v0.3.2</span>
       <span id="footer-uptime">—</span>
     </footer>
   </div>

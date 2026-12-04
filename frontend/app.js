@@ -1,5 +1,6 @@
 (() => {
   const THEME_KEY = "loupe_theme";
+  const TAB_KEY = "loupe_active_tab";
   const themeBtns = Array.from(document.querySelectorAll("[data-set-theme]"));
 
   function appliquerTheme(theme, persister = false) {
@@ -37,6 +38,7 @@
   const elCntErreur = document.getElementById("cnt-erreur");
   const elSseBadge = document.getElementById("sse-badge");
   const elScanInfo = document.getElementById("scan-info");
+  const elGroupTabs = document.getElementById("group-tabs");
   const elGroupes = document.getElementById("groupes");
   const elFooterVersion = document.getElementById("footer-version");
   const elFooterUptime = document.getElementById("footer-uptime");
@@ -58,12 +60,16 @@
   const elIncidents = document.getElementById("incidents-list");
   const periodBtns = Array.from(document.querySelectorAll(".period-btn"));
 
+  let dernierEtat = null;
+  let ongletActif = null; // nom du groupe ou "__tous__"
+  try { ongletActif = sessionStorage.getItem(TAB_KEY); } catch (_) {}
+
   let sondeActiveID = null;
   let periodeActive = 24;
   let dernierDetail = null;
   let themeServeurApplique = false;
 
-  elFooterVersion.textContent = "Loupe v0.3.1";
+  elFooterVersion.textContent = "Loupe v0.3.2";
 
   function cssVar(nom) {
     return getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
@@ -126,22 +132,188 @@
   function dotClass(statut) {
     if (statut === "erreur") return "dot dot-erreur";
     if (statut === "degrade") return "dot dot-degrade";
+    if (statut === "vide") return "dot dot-vide";
     return "dot dot-ok";
   }
 
   function couleurStatut(statut) {
     if (statut === "erreur") return cssVar("--erreur") || "#ef4444";
     if (statut === "degrade") return cssVar("--degrade") || "#f59e0b";
+    if (statut === "vide") return cssVar("--vide") || "#64748b";
     return cssVar("--ok") || "#22c55e";
   }
 
   function libelleStatut(statut) {
     if (statut === "erreur") return "Erreur";
     if (statut === "degrade") return "Dégradé";
+    if (statut === "vide") return "Non configuré";
     return "OK";
   }
 
+  function statutGroupe(grp) {
+    if (grp.statut) return grp.statut;
+    const sondes = grp.sondes || [];
+    if (sondes.length === 0) return "vide";
+    if (sondes.some((s) => s.statut === "erreur")) return "erreur";
+    if (sondes.some((s) => s.statut === "degrade")) return "degrade";
+    return "ok";
+  }
+
+  function renderSondeRow(s) {
+    const hist = s.historique || [];
+    const pad = Math.max(0, 16 - hist.length);
+    const bars =
+      Array(pad).fill('<span class="spark-bar"></span>').join("") +
+      hist
+        .slice(-16)
+        .map((st) => `<span class="spark-bar ${esc(st)}"></span>`)
+        .join("");
+
+    return `
+      <div class="sonde-row" role="button" tabindex="0" data-sonde-id="${esc(s.id)}">
+        <div class="sonde-ident">
+          <span class="${dotClass(s.statut)}"></span>
+          <span class="sonde-nom">${esc(s.nom)}</span>
+          <span class="type-tag">${esc(s.type)}</span>
+        </div>
+        <div class="sonde-detail" title="${esc(s.detail)}">${esc(s.detail)}</div>
+        <div class="sonde-valeur">${esc(s.valeur || "—")}</div>
+        <div class="spark" aria-hidden="true">${bars}</div>
+      </div>
+    `;
+  }
+
+  function renderVueOnglets(etat) {
+    const groupes = etat.groupes || [];
+
+    if (groupes.length === 0) {
+      elGroupTabs.innerHTML = `
+        <button type="button" class="browser-tab active tab-status-vide" role="tab" aria-selected="true">
+          <span>Non configuré</span>
+          <span class="tab-badge vide"><span class="tab-badge-dot"></span>0</span>
+        </button>
+      `;
+      elGroupes.innerHTML = `
+        <div class="panel-empty">
+          <span>Aucun groupe de sondes configuré pour le moment.</span>
+          <a href="/admin" class="nav-btn">Ouvrir l'administration</a>
+        </div>
+      `;
+      return;
+    }
+
+    const nomsValides = new Set(groupes.map((g) => g.nom));
+    if (ongletActif !== "__tous__" && !nomsValides.has(ongletActif)) {
+      ongletActif = groupes[0].nom;
+    }
+
+    const totalGlobal = (etat.total_ok || 0) + (etat.total_degrade || 0) + (etat.total_erreur || 0);
+    const stGlobal = totalGlobal === 0 ? "vide" : (etat.statut_global || "ok");
+
+    const tabsHtml = groupes
+      .map((grp) => {
+        const st = statutGroupe(grp);
+        const actif = ongletActif === grp.nom;
+        const badgeTexte = grp.total === 0 ? "Vide" : `${grp.ok}/${grp.total}`;
+        return `
+          <button type="button"
+                  class="browser-tab tab-status-${esc(st)} ${actif ? "active" : ""}"
+                  role="tab"
+                  aria-selected="${actif ? "true" : "false"}"
+                  data-tab="${esc(grp.nom)}"
+                  title="${esc(grp.nom)} — ${esc(libelleStatut(st))}">
+            <span>${esc(grp.nom)}</span>
+            <span class="tab-badge ${esc(st)}">
+              <span class="tab-badge-dot"></span>${esc(badgeTexte)}
+            </span>
+          </button>
+        `;
+      })
+      .join("");
+
+    const allTabHtml =
+      groupes.length > 1
+        ? `
+          <button type="button"
+                  class="browser-tab browser-tab-all tab-status-${esc(stGlobal)} ${ongletActif === "__tous__" ? "active" : ""}"
+                  role="tab"
+                  aria-selected="${ongletActif === "__tous__" ? "true" : "false"}"
+                  data-tab="__tous__"
+                  title="Afficher tous les groupes">
+            <span>Tous</span>
+            <span class="tab-badge ${esc(stGlobal)}">
+              <span class="tab-badge-dot"></span>${etat.total_ok || 0}/${totalGlobal}
+            </span>
+          </button>
+        `
+        : "";
+
+    elGroupTabs.innerHTML = tabsHtml + allTabHtml;
+
+    if (ongletActif === "__tous__") {
+      elGroupes.innerHTML = `
+        <div class="groupes-stack">
+          ${groupes
+            .map((grp) => {
+              const st = statutGroupe(grp);
+              const badgeTexte = grp.total === 0 ? "Vide" : `${grp.ok}/${grp.total}`;
+              const corps =
+                (grp.sondes || []).length > 0
+                  ? `<div class="sonde-list">${grp.sondes.map(renderSondeRow).join("")}</div>`
+                  : `<div class="panel-empty"><span>Aucune sonde configurée dans ce groupe.</span></div>`;
+              return `
+                <div class="groupe-section-bar">
+                  <span class="groupe-nom">${esc(grp.nom)}</span>
+                  <span class="tab-badge ${esc(st)}"><span class="tab-badge-dot"></span>${esc(badgeTexte)}</span>
+                </div>
+                ${corps}
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+      return;
+    }
+
+    const grpActif = groupes.find((g) => g.nom === ongletActif) || groupes[0];
+    if (!grpActif.sondes || grpActif.sondes.length === 0) {
+      elGroupes.innerHTML = `
+        <div class="panel-empty">
+          <span>Aucune sonde configurée dans le groupe <strong>${esc(grpActif.nom)}</strong>.</span>
+          <a href="/admin" class="nav-btn">Ajouter des sondes dans /admin</a>
+        </div>
+      `;
+      return;
+    }
+
+    elGroupes.innerHTML = `<div class="sonde-list">${grpActif.sondes.map(renderSondeRow).join("")}</div>`;
+  }
+
+  function selectionnerOnglet(nom) {
+    ongletActif = nom;
+    try { sessionStorage.setItem(TAB_KEY, nom); } catch (_) {}
+    if (dernierEtat) renderVueOnglets(dernierEtat);
+  }
+
+  elGroupTabs.addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-tab]");
+    if (tab) selectionnerOnglet(tab.dataset.tab);
+  });
+
+  elGroupTabs.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const tabs = Array.from(elGroupTabs.querySelectorAll("[data-tab]"));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0 || tabs.length < 2) return;
+    e.preventDefault();
+    const next = tabs[(idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+    selectionnerOnglet(next.dataset.tab);
+    const refreshed = elGroupTabs.querySelector(`[data-tab="${CSS.escape(next.dataset.tab)}"]`);
+    if (refreshed) refreshed.focus();
+  });
+
   function renderEtat(etat) {
+    dernierEtat = etat;
     if (!themeServeurApplique && etat.theme) {
       appliquerTheme(themeInitial(etat.theme), false);
       themeServeurApplique = true;
@@ -150,7 +322,7 @@
     document.title = `${etat.nom || "Loupe"} — ${etat.sous_titre || "Surveillance"}`;
     elNom.textContent = etat.nom || "Loupe";
     elSousTitre.textContent = etat.sous_titre || "";
-    elGlobalDot.className = dotClass(etat.statut_global);
+    elGlobalDot.className = dotClass(etat.statut_global || "vide");
 
     elCntOk.textContent = etat.total_ok ?? 0;
     elCntDegrade.textContent = etat.total_degrade ?? 0;
@@ -161,47 +333,7 @@
     }
     elFooterUptime.textContent = fmtUptime(etat.demarrage_unix);
 
-    const html = (etat.groupes || [])
-      .map((grp) => {
-        const rows = (grp.sondes || [])
-          .map((s) => {
-            const hist = s.historique || [];
-            const pad = Math.max(0, 16 - hist.length);
-            const bars =
-              Array(pad).fill('<span class="spark-bar"></span>').join("") +
-              hist
-                .slice(-16)
-                .map((st) => `<span class="spark-bar ${esc(st)}"></span>`)
-                .join("");
-
-            return `
-              <div class="sonde-row" role="button" tabindex="0" data-sonde-id="${esc(s.id)}">
-                <div class="sonde-ident">
-                  <span class="${dotClass(s.statut)}"></span>
-                  <span class="sonde-nom">${esc(s.nom)}</span>
-                  <span class="type-tag">${esc(s.type)}</span>
-                </div>
-                <div class="sonde-detail" title="${esc(s.detail)}">${esc(s.detail)}</div>
-                <div class="sonde-valeur">${esc(s.valeur || "—")}</div>
-                <div class="spark" aria-hidden="true">${bars}</div>
-              </div>
-            `;
-          })
-          .join("");
-
-        return `
-          <section class="groupe-card">
-            <div class="groupe-head">
-              <span class="groupe-nom">${esc(grp.nom)}</span>
-              <span class="groupe-ratio">${grp.ok}/${grp.total}</span>
-            </div>
-            <div class="sonde-list">${rows}</div>
-          </section>
-        `;
-      })
-      .join("");
-
-    elGroupes.innerHTML = html;
+    renderVueOnglets(etat);
 
     if (sondeActiveID) {
       rafraichirDetail(sondeActiveID, periodeActive, true);

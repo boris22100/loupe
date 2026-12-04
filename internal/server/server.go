@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +17,7 @@ import (
 	"github.com/boris22100/loupe/frontend"
 	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/engine"
+	"github.com/boris22100/loupe/internal/probe"
 )
 
 type Broker struct {
@@ -211,7 +214,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
-	// API Administration protégée
+	// API Administration protégée : config JSON
 	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
@@ -252,6 +255,77 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		default:
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 		}
+	})
+
+	// API Administration protégée : export / import YAML complet
+	mux.HandleFunc("/api/admin/config/yaml", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			return
+		}
+
+		switch r.Method {
+		case http.MethodGet:
+			brut, err := os.ReadFile(configPath)
+			if err != nil {
+				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": fmt.Sprintf("lecture YAML impossible : %v", err)})
+				return
+			}
+			nomFichier := fmt.Sprintf("loupe-%s.yml", time.Now().Format("2006-01-02"))
+			w.Header().Set("Content-Type", "application/x-yaml; charset=utf-8")
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", nomFichier))
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(brut)
+
+		case http.MethodPost:
+			brut, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+			if err != nil {
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "lecture du fichier YAML impossible"})
+				return
+			}
+			cfgEtendue, err := config.ValiderEtSauvegarderYAML(configPath, brut)
+			if err != nil {
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+				return
+			}
+			moteur.Recharger(cfgEtendue)
+			log.Printf("Configuration YAML importée depuis /admin (%d groupe(s))", len(cfgEtendue.Groupes))
+			ecrireJSON(w, http.StatusOK, map[string]any{
+				"ok":      true,
+				"groupes": len(cfgEtendue.Groupes),
+			})
+
+		default:
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// API Administration protégée : test immédiat d'une sonde
+	mux.HandleFunc("/api/admin/tester", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			return
+		}
+
+		var sonde config.Sonde
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&sonde); err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": fmt.Sprintf("sonde invalide : %v", err)})
+			return
+		}
+		if strings.TrimSpace(sonde.Type) == "" {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "type de sonde manquant"})
+			return
+		}
+
+		pCtx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		defer cancel()
+
+		res := probe.Executer(pCtx, config.EtendreSonde(sonde))
+		ecrireJSON(w, http.StatusOK, res)
 	})
 
 	serveAdminHTML := func(w http.ResponseWriter, r *http.Request) {

@@ -122,6 +122,51 @@ func finaliser(cfg *Config) {
 	}
 }
 
+func validerConfig(cfg *Config) error {
+	for gi, g := range cfg.Groupes {
+		if strings.TrimSpace(g.Nom) == "" {
+			return fmt.Errorf("le groupe #%d n'a pas de nom", gi+1)
+		}
+		for si, s := range g.Sondes {
+			if strings.TrimSpace(s.Nom) == "" {
+				return fmt.Errorf("une sonde du groupe %q (#%d) n'a pas de nom", g.Nom, si+1)
+			}
+			if strings.TrimSpace(s.Type) == "" {
+				return fmt.Errorf("la sonde %q n'a pas de type", s.Nom)
+			}
+		}
+	}
+	return nil
+}
+
+func ecrireAtomique(chemin string, contenu []byte) error {
+	dir := filepath.Dir(chemin)
+	tmp, err := os.CreateTemp(dir, ".loupe-*.yml.tmp")
+	if err != nil {
+		if writeErr := os.WriteFile(chemin, contenu, 0o644); writeErr != nil {
+			return fmt.Errorf("écriture %s impossible (vérifier montage sans :ro et droits UID 1000) : %w", chemin, writeErr)
+		}
+		return nil
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(contenu); err != nil {
+		tmp.Close()
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("écriture temporaire : %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("fermeture temporaire : %w", err)
+	}
+	_ = os.Chmod(tmpName, 0o644)
+
+	if err := os.Rename(tmpName, chemin); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("remplacement atomique %s : %w", chemin, err)
+	}
+	return nil
+}
+
 func chargerFichier(chemin string, expandEnv bool) (*Config, error) {
 	brut, err := os.ReadFile(chemin)
 	if err != nil {
@@ -153,19 +198,8 @@ func Sauvegarder(chemin string, cfg *Config) error {
 		return fmt.Errorf("configuration vide")
 	}
 	finaliser(cfg)
-
-	for gi, g := range cfg.Groupes {
-		if strings.TrimSpace(g.Nom) == "" {
-			return fmt.Errorf("le groupe #%d n'a pas de nom", gi+1)
-		}
-		for si, s := range g.Sondes {
-			if strings.TrimSpace(s.Nom) == "" {
-				return fmt.Errorf("une sonde du groupe %q (#%d) n'a pas de nom", g.Nom, si+1)
-			}
-			if strings.TrimSpace(s.Type) == "" {
-				return fmt.Errorf("la sonde %q n'a pas de type", s.Nom)
-			}
-		}
+	if err := validerConfig(cfg); err != nil {
+		return err
 	}
 
 	var buf bytes.Buffer
@@ -176,32 +210,41 @@ func Sauvegarder(chemin string, cfg *Config) error {
 	}
 	_ = enc.Close()
 
-	dir := filepath.Dir(chemin)
-	tmp, err := os.CreateTemp(dir, ".loupe-*.yml.tmp")
-	if err != nil {
-		// Repli si le répertoire parent n'est pas inscriptible mais le fichier oui
-		if writeErr := os.WriteFile(chemin, buf.Bytes(), 0o644); writeErr != nil {
-			return fmt.Errorf("écriture %s impossible (vérifier montage sans :ro et droits UID 1000) : %w", chemin, err)
-		}
-		return nil
-	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("écriture temporaire : %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("fermeture temporaire : %w", err)
-	}
-	_ = os.Chmod(tmpName, 0o644)
+	return ecrireAtomique(chemin, buf.Bytes())
+}
 
-	if err := os.Rename(tmpName, chemin); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("remplacement atomique %s : %w", chemin, err)
+func ValiderEtSauvegarderYAML(chemin string, brut []byte) (*Config, error) {
+	if len(bytes.TrimSpace(brut)) == 0 {
+		return nil, fmt.Errorf("fichier YAML vide")
 	}
-	return nil
+	var cfgTest Config
+	if err := yaml.Unmarshal(brut, &cfgTest); err != nil {
+		return nil, fmt.Errorf("syntaxe YAML invalide : %w", err)
+	}
+	finaliser(&cfgTest)
+	if err := validerConfig(&cfgTest); err != nil {
+		return nil, err
+	}
+	if err := ecrireAtomique(chemin, brut); err != nil {
+		return nil, err
+	}
+	return Charger(chemin)
+}
+
+func EtendreSonde(s Sonde) Sonde {
+	s.Cible = os.ExpandEnv(s.Cible)
+	s.URL = os.ExpandEnv(s.URL)
+	s.NomServeur = os.ExpandEnv(s.NomServeur)
+	s.Serveur = os.ExpandEnv(s.Serveur)
+	s.Domaine = os.ExpandEnv(s.Domaine)
+	s.Socket = os.ExpandEnv(s.Socket)
+	s.Conteneur = os.ExpandEnv(s.Conteneur)
+	s.Utilisateur = os.ExpandEnv(s.Utilisateur)
+	s.MotDePasse = os.ExpandEnv(s.MotDePasse)
+	s.CheminProc = os.ExpandEnv(s.CheminProc)
+	s.CheminDisque = os.ExpandEnv(s.CheminDisque)
+	s.CheminSys = os.ExpandEnv(s.CheminSys)
+	return s
 }
 
 func (c *Config) IntervalleDuration() time.Duration {
