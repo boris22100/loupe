@@ -3,44 +3,101 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Loupe — Observabilité</title>
+  <title>Loupe — Surveillance d'infrastructure</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main class="container">
+  <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <circle cx="11" cy="11" r="7"></circle>
-            <line x1="20" y1="20" x2="16.2" y2="16.2" stroke-linecap="round"></line>
-          </svg>
-        </div>
-        <div>
+        <div class="brand-title">
+          <span id="global-dot" class="dot dot-ok"></span>
           <h1 id="app-nom">Loupe</h1>
-          <p id="app-sous-titre" class="subtitle">Chargement...</p>
+        </div>
+        <p id="app-sous-titre" class="subtitle">Surveillance d'infrastructure</p>
+      </div>
+      <div class="summary">
+        <div class="counters">
+          <span class="pill pill-ok"><strong id="cnt-ok">0</strong> OK</span>
+          <span class="pill pill-degrade"><strong id="cnt-degrade">0</strong> Dégradé</span>
+          <span class="pill pill-erreur"><strong id="cnt-erreur">0</strong> Erreur</span>
+        </div>
+        <div class="meta-line">
+          <span id="sse-badge" class="sse-badge">Connexion…</span>
+          <span id="scan-info">—</span>
         </div>
       </div>
-      <div id="pill-verif" class="pill">Connexion...</div>
     </header>
 
-    <section id="bandeau" class="banner banner-ok">
-      <div class="banner-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="20" y1="20" x2="16.2" y2="16.2" stroke-linecap="round"></line>
-        </svg>
-      </div>
-      <div>
-        <h2 id="bandeau-titre">Initialisation du balayage...</h2>
-        <p id="bandeau-detail" class="banner-sub"><span class="dot dot-ok"></span> Collecteur actif</p>
-      </div>
-    </section>
+    <main id="groupes" class="groupes"></main>
 
-    <section id="grille" class="grid"></section>
+    <footer class="footer">
+      <span id="footer-version">Loupe v0.3.0</span>
+      <span id="footer-uptime">—</span>
+    </footer>
+  </div>
 
-    <footer id="pied" class="footer">En veille...</footer>
-  </main>
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true">
+    <aside id="detail-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-titre">
+      <div class="drawer-head">
+        <div>
+          <div class="drawer-title-row">
+            <span id="drawer-dot" class="dot dot-ok"></span>
+            <h2 id="drawer-titre">—</h2>
+          </div>
+          <p id="drawer-meta" class="drawer-meta">—</p>
+        </div>
+        <button id="drawer-close" class="btn-close" type="button" aria-label="Fermer">✕</button>
+      </div>
+
+      <div class="drawer-toolbar">
+        <span id="drawer-live" class="drawer-live">—</span>
+        <div class="period-switch" role="group" aria-label="Période d'historique">
+          <button type="button" class="period-btn" data-heures="6">6 h</button>
+          <button type="button" class="period-btn active" data-heures="24">24 h</button>
+          <button type="button" class="period-btn" data-heures="168">7 j</button>
+        </div>
+      </div>
+
+      <div id="drawer-body" class="drawer-body">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Disponibilité</span>
+            <strong id="kpi-dispo" class="kpi-val">—</strong>
+            <span id="kpi-repartition" class="kpi-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Latence moy.</span>
+            <strong id="kpi-moy" class="kpi-val">—</strong>
+            <span id="kpi-total" class="kpi-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Latence P95</span>
+            <strong id="kpi-p95" class="kpi-val">—</strong>
+            <span class="kpi-sub">95e centile</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Min / Max</span>
+            <strong id="kpi-minmax" class="kpi-val">—</strong>
+            <span class="kpi-sub">Amplitude période</span>
+          </div>
+        </div>
+
+        <section class="chart-box">
+          <div class="chart-head">
+            <span class="section-title">Latence &amp; disponibilité</span>
+            <span id="chart-hover-info" class="chart-hover-info">Survolez le graphique</span>
+          </div>
+          <div id="chart-container" class="chart-container"></div>
+        </section>
+
+        <section class="incidents-box">
+          <h3 class="section-title">Transitions &amp; incidents récents</h3>
+          <ul id="incidents-list" class="incidents-list"></ul>
+        </section>
+      </div>
+    </aside>
+  </div>
 
   <script src="/app.js"></script>
 </body>
