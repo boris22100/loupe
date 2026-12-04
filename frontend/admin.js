@@ -1133,6 +1133,7 @@ setFeedback(data.erreur || "Import YAML refusé", true);
 return;
 }
 await chargerConfig();
+await chargerAgentsMeta();
 setFeedback(`YAML "${file.name}" importé et rechargé à chaud.`, false);
 } catch (err) {
 setFeedback(`Erreur import : ${err.message}`, true);
