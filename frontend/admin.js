@@ -35,6 +35,8 @@
 
   const elDirty = document.getElementById("dirty-indicator");
   const elFeedback = document.getElementById("save-feedback");
+  const elBtnExportYaml = document.getElementById("btn-export-yaml");
+  const elImportYamlFile = document.getElementById("import-yaml-file");
   const elBtnSave = document.getElementById("btn-save-cfg");
   const elBtnReload = document.getElementById("btn-reload-cfg");
 
@@ -70,6 +72,8 @@
   const elModalTitle = document.getElementById("probe-modal-title");
   const elModalClose = document.getElementById("probe-modal-close");
   const elModalCancel = document.getElementById("probe-modal-cancel");
+  const elBtnModalTest = document.getElementById("btn-modal-test");
+  const elModalTestResult = document.getElementById("probe-test-result");
   const elProbeForm = document.getElementById("probe-form");
   const elPNom = document.getElementById("p-nom");
   const elPType = document.getElementById("p-type");
@@ -79,7 +83,7 @@
 
   let cfg = null;
   let dirty = false;
-  let editCtx = null; // { gi, si } (si = -1 pour ajout)
+  let editCtx = null;
   let bulkParsed = [];
 
   function esc(str) {
@@ -88,6 +92,19 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function dotClass(statut) {
+    if (statut === "erreur") return "dot dot-erreur";
+    if (statut === "degrade") return "dot dot-degrade";
+    if (statut === "vide") return "dot dot-vide";
+    return "dot dot-ok";
+  }
+
+  function libelleStatut(statut) {
+    if (statut === "erreur") return "ERREUR";
+    if (statut === "degrade") return "DÉGRADÉ";
+    return "OK";
   }
 
   function setDirty(state) {
@@ -115,6 +132,34 @@
       case "temperature": return `CPU ${s.seuil_cpu || 80}°C · NVMe ${s.seuil_nvme || 65}°C`;
       default: return s.cible || s.url || "—";
     }
+  }
+
+  function renderTestResultHTML(res) {
+    const st = res.statut || "erreur";
+    const val = res.valeur ? `<strong>${esc(res.valeur)}</strong> · ` : "";
+    return `
+      <span class="${dotClass(st)}"></span>
+      <strong>${esc(libelleStatut(st))}</strong>
+      <span>(${Number(res.latence_ms || 0)} ms)</span>
+      <span>— ${val}${esc(res.detail || "")}</span>
+    `;
+  }
+
+  async function executerTestSonde(sonde) {
+    const resp = await fetch("/api/admin/tester", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sonde),
+    });
+    if (resp.status === 401) {
+      afficherLogin();
+      throw new Error("Session expirée");
+    }
+    const data = await resp.json();
+    if (!resp.ok) {
+      throw new Error(data.erreur || `HTTP ${resp.status}`);
+    }
+    return data;
   }
 
   function renderGeneral() {
@@ -178,23 +223,27 @@
           ? sondes
               .map(
                 (s, si) => `
-                  <div class="admin-probe-row">
-                    <div class="admin-probe-info">
-                      <span class="type-tag">${esc(s.type)}</span>
-                      <strong>${esc(s.nom)}</strong>
-                      <span class="admin-probe-sub">${esc(resumeSonde(s))}</span>
+                  <div class="admin-probe-item" data-probe-item="${gi}-${si}">
+                    <div class="admin-probe-row">
+                      <div class="admin-probe-info">
+                        <span class="type-tag">${esc(s.type)}</span>
+                        <strong>${esc(s.nom)}</strong>
+                        <span class="admin-probe-sub">${esc(resumeSonde(s))}</span>
+                      </div>
+                      <div class="save-actions">
+                        <button type="button" class="btn-small" data-act="test-probe" data-gi="${gi}" data-si="${si}">Tester</button>
+                        <button type="button" class="btn-small" data-act="up-probe" data-gi="${gi}" data-si="${si}" ${si === 0 ? "disabled" : ""}>↑</button>
+                        <button type="button" class="btn-small" data-act="down-probe" data-gi="${gi}" data-si="${si}" ${si === sondes.length - 1 ? "disabled" : ""}>↓</button>
+                        <button type="button" class="btn-small" data-act="edit-probe" data-gi="${gi}" data-si="${si}">Éditer</button>
+                        <button type="button" class="btn-danger" data-act="del-probe" data-gi="${gi}" data-si="${si}">Suppr.</button>
+                      </div>
                     </div>
-                    <div class="save-actions">
-                      <button type="button" class="btn-small" data-act="up-probe" data-gi="${gi}" data-si="${si}" ${si === 0 ? "disabled" : ""}>↑</button>
-                      <button type="button" class="btn-small" data-act="down-probe" data-gi="${gi}" data-si="${si}" ${si === sondes.length - 1 ? "disabled" : ""}>↓</button>
-                      <button type="button" class="btn-small" data-act="edit-probe" data-gi="${gi}" data-si="${si}">Éditer</button>
-                      <button type="button" class="btn-danger" data-act="del-probe" data-gi="${gi}" data-si="${si}">Suppr.</button>
-                    </div>
+                    <div class="inline-test-slot hidden" id="test-slot-${gi}-${si}"></div>
                   </div>
                 `
               )
               .join("")
-          : '<div class="admin-probe-row"><span class="hint-text">Aucune sonde dans ce groupe.</span></div>';
+          : '<div class="admin-probe-row"><span class="hint-text">Aucune sonde dans ce groupe (badge gris sur le tableau de bord).</span></div>';
 
         return `
           <div class="admin-group">
@@ -214,7 +263,6 @@
       .join("");
   }
 
-  // Champs dynamiques de la modale sonde
   function renderProbeFields(type, s = {}) {
     const val = (k, def = "") => (s[k] !== undefined && s[k] !== null && s[k] !== "" ? s[k] : def);
     let html = "";
@@ -296,32 +344,7 @@
     elPDynamic.innerHTML = html;
   }
 
-  function ouvrirModalSonde(gi, si) {
-    editCtx = { gi, si };
-    const existante = si >= 0 ? cfg.groupes[gi].sondes[si] : { type: "http", code_attendu: 200, verifier_tls: true };
-    elModalTitle.textContent = si >= 0 ? "Modifier la sonde" : `Ajouter une sonde — ${cfg.groupes[gi].nom}`;
-    elPNom.value = existante.nom || "";
-    elPType.value = existante.type || "http";
-    renderProbeFields(elPType.value, existante);
-    elModalBackdrop.classList.remove("hidden");
-    elModalBackdrop.setAttribute("aria-hidden", "false");
-    elPNom.focus();
-  }
-
-  function fermerModalSonde() {
-    editCtx = null;
-    elModalBackdrop.classList.add("hidden");
-    elModalBackdrop.setAttribute("aria-hidden", "true");
-  }
-
-  elPType.addEventListener("change", () => {
-    renderProbeFields(elPType.value, {});
-  });
-
-  elProbeForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (!editCtx) return;
-
+  function construireSondeDepuisForm() {
     const fd = new FormData(elProbeForm);
     const type = elPType.value;
     const sonde = { nom: elPNom.value.trim(), type };
@@ -379,7 +402,57 @@
         if (getStr("chemin_sys")) sonde.chemin_sys = getStr("chemin_sys");
         break;
     }
+    return sonde;
+  }
 
+  function ouvrirModalSonde(gi, si) {
+    editCtx = { gi, si };
+    const existante = si >= 0 ? cfg.groupes[gi].sondes[si] : { type: "http", code_attendu: 200, verifier_tls: true };
+    elModalTitle.textContent = si >= 0 ? "Modifier la sonde" : `Ajouter une sonde — ${cfg.groupes[gi].nom}`;
+    elPNom.value = existante.nom || "";
+    elPType.value = existante.type || "http";
+    renderProbeFields(elPType.value, existante);
+    elModalTestResult.className = "test-result hidden";
+    elModalTestResult.innerHTML = "";
+    elModalBackdrop.classList.remove("hidden");
+    elModalBackdrop.setAttribute("aria-hidden", "false");
+    elPNom.focus();
+  }
+
+  function fermerModalSonde() {
+    editCtx = null;
+    elModalBackdrop.classList.add("hidden");
+    elModalBackdrop.setAttribute("aria-hidden", "true");
+  }
+
+  elPType.addEventListener("change", () => {
+    renderProbeFields(elPType.value, {});
+    elModalTestResult.className = "test-result hidden";
+  });
+
+  elBtnModalTest.addEventListener("click", async () => {
+    if (!elProbeForm.reportValidity()) return;
+    const sonde = construireSondeDepuisForm();
+    elBtnModalTest.disabled = true;
+    elModalTestResult.className = "test-result";
+    elModalTestResult.textContent = "Test en cours…";
+    try {
+      const res = await executerTestSonde(sonde);
+      elModalTestResult.className = `test-result ${res.statut || "erreur"}`;
+      elModalTestResult.innerHTML = renderTestResultHTML(res);
+    } catch (err) {
+      elModalTestResult.className = "test-result erreur";
+      elModalTestResult.textContent = `Échec du test : ${err.message}`;
+    } finally {
+      elBtnModalTest.disabled = false;
+    }
+  });
+
+  elProbeForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!editCtx) return;
+
+    const sonde = construireSondeDepuisForm();
     const grp = cfg.groupes[editCtx.gi];
     if (editCtx.si >= 0) {
       grp.sondes[editCtx.si] = sonde;
@@ -397,6 +470,77 @@
   elModalCancel.addEventListener("click", fermerModalSonde);
   elModalBackdrop.addEventListener("click", (e) => {
     if (e.target === elModalBackdrop) fermerModalSonde();
+  });
+
+  // Export / Import YAML complet
+  elBtnExportYaml.addEventListener("click", async () => {
+    if (dirty && !confirm("Des modifications ne sont pas encore enregistrées. Exporter tout de même le fichier YAML actuellement sauvegardé sur le serveur ?")) {
+      return;
+    }
+    setFeedback("Export YAML…");
+    try {
+      const resp = await fetch("/api/admin/config/yaml", { cache: "no-store" });
+      if (resp.status === 401) {
+        afficherLogin();
+        return;
+      }
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        setFeedback(data.erreur || `Erreur export HTTP ${resp.status}`, true);
+        return;
+      }
+      const blob = await resp.blob();
+      const cd = resp.headers.get("Content-Disposition") || "";
+      const match = cd.match(/filename="?([^"]+)"?/i);
+      const nom = match ? match[1] : "loupe.yml";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nom;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setFeedback(`Fichier ${nom} téléchargé.`, false);
+    } catch (err) {
+      setFeedback(`Erreur export : ${err.message}`, true);
+    }
+  });
+
+  elImportYamlFile.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!confirm(`Remplacer toute la configuration actuelle par le fichier "${file.name}" ?`)) {
+      elImportYamlFile.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setFeedback("Validation et import YAML…");
+      try {
+        const resp = await fetch("/api/admin/config/yaml", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-yaml; charset=utf-8" },
+          body: String(reader.result || ""),
+        });
+        if (resp.status === 401) {
+          afficherLogin();
+          return;
+        }
+        const data = await resp.json();
+        if (!resp.ok) {
+          setFeedback(data.erreur || "Import YAML refusé", true);
+          return;
+        }
+        await chargerConfig();
+        setFeedback(`YAML "${file.name}" importé et rechargé à chaud.`, false);
+      } catch (err) {
+        setFeedback(`Erreur import : ${err.message}`, true);
+      } finally {
+        elImportYamlFile.value = "";
+      }
+    };
+    reader.readAsText(file);
   });
 
   // Analyseur import en masse
@@ -456,48 +600,24 @@
       }
       case "ping": {
         const host = nettoyerHote(cible).replace(/:\d+$/, "");
-        return {
-          nom: customNom || `Ping ${host}`,
-          type: "ping",
-          cible: host,
-        };
+        return { nom: customNom || `Ping ${host}`, type: "ping", cible: host };
       }
       case "tcp": {
         const hp = nettoyerHote(cible);
         const finalCible = hp.includes(":") ? hp : `${hp}:443`;
-        return {
-          nom: customNom || `TCP ${finalCible}`,
-          type: "tcp",
-          cible: finalCible,
-        };
+        return { nom: customNom || `TCP ${finalCible}`, type: "tcp", cible: finalCible };
       }
       case "tls": {
         const hp = nettoyerHote(cible);
         const finalCible = hp.includes(":") ? hp : `${hp}:443`;
-        return {
-          nom: customNom || `TLS ${finalCible}`,
-          type: "tls",
-          cible: finalCible,
-          jours_alerte: 14,
-          jours_critique: 3,
-        };
+        return { nom: customNom || `TLS ${finalCible}`, type: "tls", cible: finalCible, jours_alerte: 14, jours_critique: 3 };
       }
       case "dns": {
         const dom = nettoyerHote(cible).replace(/:\d+$/, "");
-        return {
-          nom: customNom || `DNS ${dom}`,
-          type: "dns",
-          serveur: dnsServeur || "192.168.1.6",
-          domaine: dom,
-        };
+        return { nom: customNom || `DNS ${dom}`, type: "dns", serveur: dnsServeur || "192.168.1.6", domaine: dom };
       }
-      case "docker_conteneur": {
-        return {
-          nom: customNom || `Conteneur ${cible}`,
-          type: "docker_conteneur",
-          conteneur: cible,
-        };
-      }
+      case "docker_conteneur":
+        return { nom: customNom || `Conteneur ${cible}`, type: "docker_conteneur", conteneur: cible };
       default:
         return null;
     }
@@ -596,7 +716,6 @@
     setFeedback(`${ajoutes} sonde(s) ajoutée(s) — pense à enregistrer.`, false);
   });
 
-  // Événements généraux et canaux
   [elCfgNom, elCfgSousTitre, elCfgIntervalle, elCfgTheme, elCfgConfirm, elCfgFuseau].forEach((el) => {
     el.addEventListener("input", () => {
       cfg.general.nom = elCfgNom.value.trim();
@@ -632,7 +751,6 @@
     setDirty(true);
   });
 
-  // Événements groupes & sondes
   elBtnAddGroup.addEventListener("click", () => {
     const nom = elNewGroupName.value.trim();
     if (!nom) return;
@@ -651,12 +769,30 @@
     }
   });
 
-  elAdminGroups.addEventListener("click", (e) => {
+  elAdminGroups.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-act]");
     if (!btn) return;
     const act = btn.dataset.act;
     const gi = parseInt(btn.dataset.gi, 10);
     const si = parseInt(btn.dataset.si, 10);
+
+    if (act === "test-probe") {
+      const sonde = cfg.groupes[gi]?.sondes?.[si];
+      const slot = document.getElementById(`test-slot-${gi}-${si}`);
+      if (!sonde || !slot) return;
+      btn.disabled = true;
+      slot.classList.remove("hidden");
+      slot.innerHTML = '<div class="test-result">Test en cours…</div>';
+      try {
+        const res = await executerTestSonde(sonde);
+        slot.innerHTML = `<div class="test-result ${esc(res.statut || "erreur")}">${renderTestResultHTML(res)}</div>`;
+      } catch (err) {
+        slot.innerHTML = `<div class="test-result erreur">Échec du test : ${esc(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
 
     if (act === "add-probe") {
       ouvrirModalSonde(gi, -1);
@@ -693,7 +829,6 @@
     }
   });
 
-  // Chargement / Sauvegarde API
   async function chargerConfig() {
     setFeedback("Chargement…");
     const resp = await fetch("/api/admin/config", { cache: "no-store" });
@@ -747,7 +882,6 @@
     }
   });
 
-  // Authentification
   function afficherDisabled() {
     elViewDisabled.classList.remove("hidden");
     elViewLogin.classList.add("hidden");

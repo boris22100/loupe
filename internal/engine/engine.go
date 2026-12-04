@@ -24,10 +24,13 @@ type EtatSonde struct {
 }
 
 type EtatGroupe struct {
-	Nom    string      `json:"nom"`
-	Ok     int         `json:"ok"`
-	Total  int         `json:"total"`
-	Sondes []EtatSonde `json:"sondes"`
+	Nom     string      `json:"nom"`
+	Statut  string      `json:"statut"` // ok, degrade, erreur, vide
+	Ok      int         `json:"ok"`
+	Degrade int         `json:"degrade"`
+	Erreur  int         `json:"erreur"`
+	Total   int         `json:"total"`
+	Sondes  []EtatSonde `json:"sondes"`
 }
 
 type EtatGlobal struct {
@@ -35,7 +38,7 @@ type EtatGlobal struct {
 	SousTitre       string       `json:"sous_titre"`
 	Theme           string       `json:"theme"`
 	IntervalleSec   int          `json:"intervalle_sec"`
-	StatutGlobal    string       `json:"statut_global"` // ok, degrade, erreur
+	StatutGlobal    string       `json:"statut_global"` // ok, degrade, erreur, vide
 	TotalOk         int          `json:"total_ok"`
 	TotalDegrade    int          `json:"total_degrade"`
 	TotalErreur     int          `json:"total_erreur"`
@@ -171,25 +174,43 @@ func (m *Moteur) balayer(ctx context.Context) {
 
 	totalOk, totalDegrade, totalErreur := 0, 0, 0
 	for gi := range groupes {
-		okGrp := 0
+		okGrp, degGrp, errGrp := 0, 0, 0
 		for _, s := range groupes[gi].Sondes {
 			switch s.Statut {
 			case "ok":
 				okGrp++
 				totalOk++
 			case "degrade":
+				degGrp++
 				totalDegrade++
 			default:
+				errGrp++
 				totalErreur++
 			}
 		}
 		groupes[gi].Ok = okGrp
+		groupes[gi].Degrade = degGrp
+		groupes[gi].Erreur = errGrp
+
+		switch {
+		case len(groupes[gi].Sondes) == 0:
+			groupes[gi].Statut = "vide"
+		case errGrp > 0:
+			groupes[gi].Statut = "erreur"
+		case degGrp > 0:
+			groupes[gi].Statut = "degrade"
+		default:
+			groupes[gi].Statut = "ok"
+		}
 	}
 
 	statutGlobal := "ok"
-	if totalErreur > 0 {
+	switch {
+	case totalOk == 0 && totalDegrade == 0 && totalErreur == 0:
+		statutGlobal = "vide"
+	case totalErreur > 0:
 		statutGlobal = "erreur"
-	} else if totalDegrade > 0 {
+	case totalDegrade > 0:
 		statutGlobal = "degrade"
 	}
 

@@ -15,7 +15,7 @@
           <h1>Loupe · Administration</h1>
           <span class="brand-badge">BoWiz</span>
         </div>
-        <p class="subtitle">Configuration des sondes, import en masse et thèmes</p>
+        <p class="subtitle">Configuration des sondes, tests immédiats, import/export YAML et thèmes</p>
       </div>
 
       <div class="summary">
@@ -31,7 +31,6 @@
       </div>
     </header>
 
-    <!-- Notice si LOUPE_ADMIN_PASS absent -->
     <section id="view-disabled" class="auth-card hidden">
       <h2>Administration désactivée</h2>
       <p class="muted-text">
@@ -39,7 +38,6 @@
       </p>
     </section>
 
-    <!-- Page de connexion -->
     <section id="view-login" class="auth-card hidden">
       <h2>Connexion administrateur</h2>
       <p class="muted-text">Accès protégé à la configuration de <code>config/loupe.yml</code>.</p>
@@ -57,7 +55,6 @@
       </form>
     </section>
 
-    <!-- Espace d'administration -->
     <main id="view-admin" class="admin-workspace hidden">
       <div class="save-bar">
         <div class="save-status">
@@ -65,12 +62,16 @@
           <span id="save-feedback" class="save-feedback"></span>
         </div>
         <div class="save-actions">
+          <button id="btn-export-yaml" type="button" class="btn-secondary">Exporter YAML</button>
+          <label class="btn-secondary file-btn">
+            Importer YAML
+            <input id="import-yaml-file" type="file" accept=".yml,.yaml,text/yaml,text/plain" hidden>
+          </label>
           <button id="btn-reload-cfg" type="button" class="btn-secondary">Recharger</button>
           <button id="btn-save-cfg" type="button" class="btn-primary">Enregistrer et appliquer</button>
         </div>
       </div>
 
-      <!-- Paramètres généraux -->
       <section class="admin-card">
         <div class="admin-card-head">
           <h2>Paramètres généraux &amp; alertes</h2>
@@ -118,7 +119,6 @@
         </div>
       </section>
 
-      <!-- Ajout en masse -->
       <section class="admin-card">
         <div class="admin-card-head">
           <h2>Import en masse (fichier texte ou copier-coller)</h2>
@@ -179,7 +179,6 @@
         <div id="bulk-preview" class="bulk-preview"></div>
       </section>
 
-      <!-- Groupes et sondes -->
       <section class="admin-card">
         <div class="admin-card-head">
           <h2>Groupes &amp; sondes</h2>
@@ -193,12 +192,11 @@
     </main>
 
     <footer class="footer">
-      <span>Loupe v0.3.1 · Administration</span>
+      <span>Loupe v0.3.2 · Administration</span>
       <span id="admin-user-label">—</span>
     </footer>
   </div>
 
-  <!-- Modale ajout / édition manuelle d'une sonde -->
   <div id="probe-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="probe-modal-title">
       <div class="drawer-head">
@@ -230,9 +228,14 @@
 
         <div id="p-dynamic-fields" class="form-stack"></div>
 
-        <div class="modal-actions">
-          <button id="probe-modal-cancel" type="button" class="btn-secondary">Annuler</button>
-          <button type="submit" class="btn-primary">Valider la sonde</button>
+        <div id="probe-test-result" class="test-result hidden"></div>
+
+        <div class="modal-actions modal-actions-split">
+          <button id="btn-modal-test" type="button" class="btn-secondary">Tester maintenant</button>
+          <div class="save-actions">
+            <button id="probe-modal-cancel" type="button" class="btn-secondary">Annuler</button>
+            <button type="submit" class="btn-primary">Valider la sonde</button>
+          </div>
         </div>
       </form>
     </div>
