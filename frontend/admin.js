@@ -401,20 +401,29 @@ async function chargerAgentsMeta() {
       version_serveur: data.version_serveur || "",
       agents: data.agents || {},
     };
-    chargerAgentsMeta();
-  renderGroups();
+    renderGroups();
   } catch (_) {}
+}
+
+function resoudreAgentId(s) {
+  if (s.agent_id && String(s.agent_id).trim()) return String(s.agent_id).trim();
+  if (s.cible && String(s.cible).startsWith("agent:")) return String(s.cible).slice(6).trim();
+  return String(s.id || "").trim();
 }
 
 function badgeVersionAgent(s) {
   if (s.type !== "agent") return "";
-  const id = (s.agent_id || s.id || "").trim();
-  const entry = id && agentsMeta.agents ? agentsMeta.agents[id] : null;
-  const ver = entry && entry.Rapport && entry.Rapport.version ? entry.Rapport.version.trim() : "";
+  const id = resoudreAgentId(s);
+  const agents = agentsMeta.agents || {};
+  const entry =
+    (id && agents[id]) ||
+    Object.values(agents).find((e) => e && e.Rapport && e.Rapport.agent_id === id) ||
+    null;
+  const ver = entry && entry.Rapport && entry.Rapport.version ? String(entry.Rapport.version).trim() : "";
   if (!ver) {
     return ' <span class="hint-text">(version non signalée)</span>';
   }
-  const srvVer = (agentsMeta.version_serveur || "").trim();
+  const srvVer = String(agentsMeta.version_serveur || "").trim();
   const outdated = srvVer && ver !== srvVer;
   const cls = outdated ? "type-tag warn" : "type-tag";
   const suffix = outdated ? ` · maj dispo (${esc(srvVer)})` : "";
