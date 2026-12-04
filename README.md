@@ -4,10 +4,11 @@ Tableau de bord d'observabilité léger, auto-hébergé et en français. Compil�
 
 ## Fonctionnalités
 
-* **10 types de sondes natives** : HTTP/HTTPS (avec contrôle TLS), TCP, Ping ICMP sans privilèges `root`, certificat TLS seul, DNS, API AdGuard Home, Docker global et par conteneur, métriques système hôte (CPU, RAM, disque, uptime) et températures matérielles (CPU, NVMe).
+* **11 types de sondes natives** : **Pangolin** (double vérification externe + cible interne), HTTP/HTTPS (avec contrôle TLS), TCP, Ping ICMP sans privilèges `root`, certificat TLS seul, DNS, API AdGuard Home, Docker global et par conteneur, métriques système hôte (CPU, RAM, disque, uptime) et températures matérielles (CPU, NVMe).
+* **Import Blueprint Pangolin** : extraction directe depuis `blueprints.yaml` dans `/admin`, filtrage par site Pangolin, gestion du SSO, tolérance TLS auto-signé en interne et dédoublonnage automatique.
 * **Temps réel & historique** : diffusion via Server-Sent Events (`/api/flux`), stockage SQLite WAL avec rétention glissante de 7 jours, tiroir détaillé au clic sur chaque sonde (disponibilité, latence moyenne/P95/min/max, graphique SVG interactif 6 h / 24 h / 7 j et journal des transitions).
 * **Onglets de groupes** : navigation par onglets façon navigateur avec badges d'état (vert, orange, rouge, gris si vide) et vue globale **Tous**.
-* **Administration sécurisée (`/admin`)** : authentification par session `HttpOnly` avec protection anti-brute-force, ajout/édition manuelle, test immédiat d'une sonde avant sauvegarde, import en masse (copier-coller ou `.txt`/`.csv` avec détection automatique) et export/import YAML complet.
+* **Administration sécurisée (`/admin`)** : authentification par session `HttpOnly` avec protection anti-brute-force, ajout/édition manuelle, test immédiat d'une sonde avant sauvegarde, import en masse (`.txt`/`.csv` ou copier-coller) et export/import YAML complet.
 * **Rechargement à chaud** : toute modification de `config/loupe.yml` est appliquée automatiquement sous 3 secondes (empreinte SHA-256 ou signal `SIGHUP`) sans redémarrer le conteneur.
 * **Thèmes** : **BoWiz** (par défaut), **Sombre** et **Clair**.
 * **Alertes** : webhooks natifs Mattermost, Discord, ntfy et webhook JSON générique, avec confirmation sur *N* échecs consécutifs et notification de rétablissement.
@@ -73,6 +74,31 @@ services:
 
 ---
 
+## Intégration Pangolin (`blueprints.yaml`)
+
+Loupe peut importer l'ensemble de tes ressources exposées par **Pangolin** afin de contrôler simultanément leur disponibilité publique (`https://domaine` + certificat TLS) et la santé de leur cible interne (conteneur Docker sur `proxy-net` ou IP:port LAN).
+
+1. **Extraire le blueprint sur le serveur hébergeant Pangolin :**
+
+```bash
+docker exec pangolin pangctl export-blueprints > blueprints.yaml
+```
+
+*(Adapte `pangolin` si ton conteneur porte un autre nom.)*
+
+2. **Importer dans Loupe (`/admin`) :**
+   * Ouvre **Administration → Import Blueprint Pangolin (`blueprints.yaml`)**.
+   * Charge le fichier `blueprints.yaml` (ou colle son contenu puis clique sur **Analyser le YAML**).
+   * Filtre si besoin par **site Pangolin** (utile si ton blueprint couvre plusieurs serveurs : conserve la vérification interne pour les ressources locales sur le même réseau Docker que Loupe, et décoche *Vérifier aussi l'adresse interne* pour les ressources hébergées sur un autre site).
+   * Clique sur **Importer la sélection**, puis sur **Enregistrer et appliquer**.
+
+3. **Comportement de la sonde `pangolin` :**
+   * **SSO actif (`sso_actif: true`) :** une redirection `302` vers le portail d'authentification (ou `401`/`403` sur une règle IP) valide la disponibilité externe tout en vérifiant le certificat TLS du domaine ; la cible interne confirme l'état réel du service derrière le SSO.
+   * **HTTPS interne auto-signé :** accepté automatiquement côté cible interne (`cible_interne`), avec transmission de l'en-tête `Host` du domaine public.
+   * **Réimport sans doublon :** l'option *Ignorer les doublons existants* permet de réimporter un `blueprints.yaml` plus récent en n'ajoutant que les nouvelles ressources.
+
+---
+
 ## Variables d'environnement (`.env`)
 
 ### Variables du moteur et de l'administration
@@ -103,6 +129,7 @@ Toute variable `${MA_VARIABLE}` présente dans `config/loupe.yml` est résolue a
 
 | Type | Paramètres principaux | Seuils / Comportement |
 | :--- | :--- | :--- |
+| `pangolin` | `url`, `cible_interne`, `verifier_tls`, `sso_actif`, `site_pangolin` | Vérifie en parallèle l'URL externe (TLS + SSO) et la cible interne (HTTP/HTTPS auto-signé ou TCP). |
 | `http` | `url`, `code_attendu` (`200`), `verifier_tls` (`bool`) | Dégradé si le certificat TLS expire dans ≤ 14 j. |
 | `tcp` | `cible` (`hote:port`) | Vérifie l'ouverture de la socket TCP. |
 | `ping` | `cible` (IP ou hôte) | ICMP non privilégié (`udp4`), sans `root` ni `CAP_NET_RAW`. |
@@ -113,18 +140,6 @@ Toute variable `${MA_VARIABLE}` présente dans `config/loupe.yml` est résolue a
 | `docker_conteneur` | `conteneur`, `socket` | État, `HEALTHCHECK`, uptime réel et nombre de redémarrages d'un conteneur précis. |
 | `systeme` | `seuil_cpu` (`90`), `seuil_ram` (`90`), `seuil_disque` (`85`), `chemin_disque`, `chemin_proc` | Dégradé au-dessus des seuils, erreur à ≥ 95 % disque. |
 | `temperature` | `seuil_cpu` (`80`), `seuil_nvme` (`65`), `chemin_sys` | Lit `/sys/class/hwmon` (`coretemp`, `k10temp`, `nvme`…). Erreur à `+10 °C` au-dessus du seuil. |
-
----
-
-## Administration (`/admin`) & import en masse
-
-* **Sécurité :** sessions valides 24 h en cookie `HttpOnly` / `SameSite=Lax` (`Secure` automatique derrière HTTPS) et blocage temporaire de 5 minutes après 5 échecs consécutifs par IP.
-* **Import en masse :** accepte un copier-coller ou un fichier `.txt`/`.csv` (une entrée par ligne, lignes `#` ignorées) avec détection automatique :
-  * `https://site.example.org` → sonde `http` (avec contrôle TLS)
-  * `192.168.1.1` → sonde `ping`
-  * `mail.example.org:993` → sonde `tls` sur ports chiffrés (`443`, `465`, `636`, `853`, `993`, `995`, `8443`), sinon `tcp`
-  * `Nom affiché | cible` (ou séparateur `;` / `,`) → attribue un libellé personnalisé.
-* **Rechargement manuel en CLI :** `docker kill -s HUP loupe` force une relecture immédiate de `config/loupe.yml`.
 
 ---
 

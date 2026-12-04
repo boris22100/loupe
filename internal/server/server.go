@@ -152,7 +152,6 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		}
 	})
 
-	// Authentification administration
 	mux.HandleFunc("/api/auth/moi", func(w http.ResponseWriter, r *http.Request) {
 		user, ok := auth.UtilisateurSession(r)
 		ecrireJSON(w, http.StatusOK, map[string]any{
@@ -214,7 +213,6 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
-	// API Administration protégée : config JSON
 	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
@@ -257,7 +255,6 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		}
 	})
 
-	// API Administration protégée : export / import YAML complet
 	mux.HandleFunc("/api/admin/config/yaml", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
@@ -300,7 +297,6 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		}
 	})
 
-	// API Administration protégée : test immédiat d'une sonde
 	mux.HandleFunc("/api/admin/tester", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
@@ -325,6 +321,29 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) ht
 		defer cancel()
 
 		res := probe.Executer(pCtx, config.EtendreSonde(sonde))
+		ecrireJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("/api/admin/pangolin/parse", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			return
+		}
+
+		brut, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+		if err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "lecture du blueprint impossible"})
+			return
+		}
+		res, err := probe.AnalyserBlueprintPangolin(brut)
+		if err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+			return
+		}
 		ecrireJSON(w, http.StatusOK, res)
 	})
 

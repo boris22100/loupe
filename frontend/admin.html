@@ -15,7 +15,7 @@
           <h1>Loupe · Administration</h1>
           <span class="brand-badge">BoWiz</span>
         </div>
-        <p class="subtitle">Configuration des sondes, tests immédiats, import/export YAML et thèmes</p>
+        <p class="subtitle">Configuration des sondes, import Pangolin, tests immédiats et thèmes</p>
       </div>
 
       <div class="summary">
@@ -119,6 +119,60 @@
         </div>
       </section>
 
+      <!-- Import Blueprint Pangolin -->
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <h2>Import Blueprint Pangolin (<code>blueprints.yaml</code>)</h2>
+            <p class="hint-text" style="margin:4px 0 0;">Extraction sur l'hôte Pangolin : <code>docker exec pangolin pangctl export-blueprints &gt; blueprints.yaml</code></p>
+          </div>
+          <label class="btn-primary file-btn">
+            Charger blueprints.yaml
+            <input id="pg-file" type="file" accept=".yml,.yaml,text/yaml,text/plain" hidden>
+          </label>
+        </div>
+
+        <div class="form-grid-4">
+          <label class="field">
+            <span>Groupe de destination</span>
+            <select id="pg-group"></select>
+          </label>
+          <label id="pg-new-group-wrap" class="field hidden">
+            <span>Nom du nouveau groupe</span>
+            <input id="pg-new-group" type="text" value="PANGOLIN">
+          </label>
+          <label class="field">
+            <span>Filtrer par site Pangolin</span>
+            <select id="pg-site-filter">
+              <option value="__all__">Tous les sites</option>
+            </select>
+          </label>
+          <div class="field" style="justify-content:flex-end; gap:8px;">
+            <label class="check-field"><input id="pg-with-internal" type="checkbox" checked> Vérifier aussi l'adresse interne</label>
+            <label class="check-field"><input id="pg-skip-dup" type="checkbox" checked> Ignorer les doublons existants</label>
+          </div>
+        </div>
+
+        <label class="field" style="margin-top:12px;">
+          <span>Ou coller directement le contenu YAML du blueprint</span>
+          <textarea id="pg-text" rows="4" placeholder="# org: mes-sites&#10;proxy-resources:&#10;  ..."></textarea>
+        </label>
+
+        <div class="bulk-footer">
+          <span id="pg-summary" class="muted-text">Charge un fichier blueprints.yaml ou colle son contenu puis analyse.</span>
+          <div class="save-actions">
+            <button id="pg-btn-parse" type="button" class="btn-secondary">Analyser le YAML</button>
+            <button id="pg-btn-all" type="button" class="btn-small hidden">Tout cocher</button>
+            <button id="pg-btn-none" type="button" class="btn-small hidden">Tout décocher</button>
+            <button id="pg-btn-import" type="button" class="btn-primary" disabled>Importer la sélection</button>
+          </div>
+        </div>
+
+        <div id="pg-error" class="alert-banner alert-error hidden" style="margin-top:10px;"></div>
+        <div id="pg-preview" class="pg-list"></div>
+      </section>
+
+      <!-- Import en masse texte / CSV -->
       <section class="admin-card">
         <div class="admin-card-head">
           <h2>Import en masse (fichier texte ou copier-coller)</h2>
@@ -166,7 +220,7 @@
 
         <label class="field" style="margin-top:12px;">
           <span>Une entrée par ligne (IP, domaine, URL, hôte:port ou <code>Nom personnalisé | cible</code> ; lignes <code>#</code> ignorées)</span>
-          <textarea id="bulk-text" rows="6" placeholder="192.168.1.1&#10;NAS UGREEN | 192.168.1.20&#10;https://blog.borismallach.fr&#10;mail.mallach.fr:993&#10;cloud.mallach.fr"></textarea>
+          <textarea id="bulk-text" rows="5" placeholder="192.168.1.1&#10;NAS UGREEN | 192.168.1.20&#10;https://blog.borismallach.fr&#10;mail.mallach.fr:993&#10;cloud.mallach.fr"></textarea>
         </label>
 
         <div class="bulk-footer">
@@ -179,11 +233,12 @@
         <div id="bulk-preview" class="bulk-preview"></div>
       </section>
 
+      <!-- Groupes et sondes -->
       <section class="admin-card">
         <div class="admin-card-head">
           <h2>Groupes &amp; sondes</h2>
           <div class="inline-add">
-            <input id="new-group-name" type="text" placeholder="Nouveau groupe (ex. SITES WEB)">
+            <input id="new-group-name" type="text" placeholder="Nouveau groupe (ex. PANGOLIN)">
             <button id="btn-add-group" type="button" class="btn-primary">+ Groupe</button>
           </div>
         </div>
@@ -192,7 +247,7 @@
     </main>
 
     <footer class="footer">
-      <span>Loupe v0.3.3 · Administration</span>
+      <span>Loupe v0.4.0 · Administration</span>
       <span id="admin-user-label">—</span>
     </footer>
   </div>
@@ -207,11 +262,12 @@
         <div class="form-grid-2">
           <label class="field">
             <span>Nom affiché</span>
-            <input id="p-nom" type="text" required placeholder="Ex: Blog principal">
+            <input id="p-nom" type="text" required placeholder="Ex: Srv1 Ma Page de Liens">
           </label>
           <label class="field">
             <span>Type de sonde</span>
             <select id="p-type">
+              <option value="pangolin">Pangolin (URL externe + cible interne)</option>
               <option value="http">HTTP / HTTPS (site web)</option>
               <option value="ping">Ping ICMP (IP / hôte)</option>
               <option value="tcp">TCP (hôte:port)</option>
