@@ -398,36 +398,46 @@ async function chargerAgentsMeta() {
     if (!resp.ok) return;
     const data = await resp.json();
     agentsMeta = {
-      version_serveur: data.version_serveur || "",
-      agents: data.agents || {},
+      version_serveur: data && data.version_serveur ? String(data.version_serveur) : "",
+      agents: data && data.agents ? data.agents : {},
     };
-    renderGroups();
+    if (typeof renderGroups === "function") {
+      renderGroups();
+    }
   } catch (_) {}
 }
 
 function resoudreAgentId(s) {
+  if (!s || typeof s !== "object") return "";
   if (s.agent_id && String(s.agent_id).trim()) return String(s.agent_id).trim();
   if (s.cible && String(s.cible).startsWith("agent:")) return String(s.cible).slice(6).trim();
   return String(s.id || "").trim();
 }
 
 function badgeVersionAgent(s) {
-  if (s.type !== "agent") return "";
-  const id = resoudreAgentId(s);
-  const agents = agentsMeta.agents || {};
-  const entry =
-    (id && agents[id]) ||
-    Object.values(agents).find((e) => e && e.Rapport && e.Rapport.agent_id === id) ||
-    null;
-  const ver = entry && entry.Rapport && entry.Rapport.version ? String(entry.Rapport.version).trim() : "";
-  if (!ver) {
-    return ' <span class="hint-text">(version non signalée)</span>';
+  if (!s || s.type !== "agent") return "";
+  try {
+    const id = resoudreAgentId(s);
+    const rawAgents = (agentsMeta && agentsMeta.agents) || {};
+    const list = Array.isArray(rawAgents) ? rawAgents : Object.values(rawAgents);
+    const entry =
+      (!Array.isArray(rawAgents) && id && rawAgents[id]) ||
+      list.find((e) => e && ((e.Rapport && e.Rapport.agent_id === id) || e.agent_id === id)) ||
+      null;
+    const ver = String(
+      (entry && ((entry.Rapport && entry.Rapport.version) || entry.version)) || ""
+    ).trim();
+    if (!ver) {
+      return ' <span class="hint-text">(version non signalée)</span>';
+    }
+    const srvVer = String((agentsMeta && agentsMeta.version_serveur) || "").trim();
+    const outdated = srvVer && ver !== srvVer;
+    const cls = outdated ? "type-tag warn" : "type-tag";
+    const suffix = outdated ? ` · maj dispo (${esc(srvVer)})` : "";
+    return ` <span class="${cls}" title="Version remontée par l'agent">v${esc(ver)}${suffix}</span>`;
+  } catch (_) {
+    return "";
   }
-  const srvVer = String(agentsMeta.version_serveur || "").trim();
-  const outdated = srvVer && ver !== srvVer;
-  const cls = outdated ? "type-tag warn" : "type-tag";
-  const suffix = outdated ? ` · maj dispo (${esc(srvVer)})` : "";
-  return ` <span class="${cls}" title="Version remontée par l'agent">v${esc(ver)}${suffix}</span>`;
 }
 
 function renderGroups() {
@@ -1446,11 +1456,14 @@ cfg.groupes = cfg.groupes || [];
 cfg.maintenance = cfg.maintenance || { active: false, fenetres: [] };
 cfg.maintenance.fenetres = cfg.maintenance.fenetres || [];
 cfg.statut_public = cfg.statut_public || { actif: true };
-renderGeneral();
-renderGroups();
-majApercuBulk();
-setDirty(false);
-setFeedback("");
+try {
+  renderGeneral();
+  renderGroups();
+  majApercuBulk();
+  setDirty(false);
+} finally {
+  setFeedback("");
+}
 }
 elBtnReload.addEventListener("click", chargerConfig);
 async function sauvegarderConfig() {
