@@ -58,21 +58,57 @@ func (a *GestionnaireAuth) EstActif() bool {
 	return a.actif
 }
 
-func ipClient(r *http.Request) string {
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		parts := strings.Split(xff, ",")
-		if ip := strings.TrimSpace(parts[0]); ip != "" {
-			return ip
+
+const maxEntreesAuth = 10000
+
+func (a *GestionnaireAuth) purgerExpireesLocked(now time.Time) {
+	for ip, t := range a.tentatives {
+		if !t.bloqueJusq.IsZero() && now.After(t.bloqueJusq) {
+			delete(a.tentatives, ip)
 		}
 	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-		return xri
+	if len(a.tentatives) > maxEntreesAuth {
+		for ip := range a.tentatives {
+			delete(a.tentatives, ip)
+			if len(a.tentatives) <= maxEntreesAuth/2 {
+				break
+			}
+		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	for tok, s := range a.sessions {
+		if now.After(s.expire) {
+			delete(a.sessions, tok)
+		}
+	}
+	if len(a.sessions) > maxEntreesAuth {
+		for tok := range a.sessions {
+			delete(a.sessions, tok)
+			if len(a.sessions) <= maxEntreesAuth/2 {
+				break
+			}
+		}
+	}
+}
+
+func ipClient(r *http.Request) string {
+	if trustProxyActif() {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			if idx := strings.Index(xff, ","); idx >= 0 {
+				xff = strings.TrimSpace(xff[:idx])
+			}
+			if xff != "" {
+				return xff
+			}
+		}
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+			return xri
+		}
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
 	if err == nil && host != "" {
 		return host
 	}
-	return r.RemoteAddr
+	return strings.TrimSpace(r.RemoteAddr)
 }
 
 func estHTTPS(r *http.Request) bool {
@@ -85,6 +121,7 @@ func estHTTPS(r *http.Request) bool {
 func (a *GestionnaireAuth) EstBloque(ip string) (bool, time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.purgerExpireesLocked(time.Now())
 	t, ok := a.tentatives[ip]
 	if !ok {
 		return false, 0
@@ -107,6 +144,7 @@ func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse stri
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.purgerExpireesLocked(time.Now())
 
 	if !uOK || !pOK {
 		t := a.tentatives[ip]
@@ -183,6 +221,7 @@ func (a *GestionnaireAuth) UtilisateurSession(r *http.Request) (string, bool) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.purgerExpireesLocked(time.Now())
 	s, ok := a.sessions[c.Value]
 	if !ok {
 		return "", false

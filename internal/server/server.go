@@ -104,6 +104,11 @@ func chargerHotesStatut() map[string]struct{} {
 	return res
 }
 
+func trustProxyActif() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("LOUPE_TRUST_PROXY")))
+	return v == "1" || v == "true" || v == "oui" || v == "yes"
+}
+
 func estRequeteHoteStatut(r *http.Request, hotes map[string]struct{}) bool {
 	if len(hotes) == 0 {
 		return false
@@ -111,9 +116,11 @@ func estRequeteHoteStatut(r *http.Request, hotes map[string]struct{}) bool {
 	if _, ok := hotes[normaliserHote(r.Host)]; ok {
 		return true
 	}
-	if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
-		if _, ok := hotes[normaliserHote(xfh)]; ok {
-			return true
+	if trustProxyActif() {
+		if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
+			if _, ok := hotes[normaliserHote(xfh)]; ok {
+				return true
+			}
 		}
 	}
 	return false
@@ -490,7 +497,8 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		case http.MethodGet:
 			brut, err := os.ReadFile(configPath)
 			if err != nil {
-				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": fmt.Sprintf("lecture YAML impossible : %v", err)})
+				log.Printf("erreur interne /api/sonde : %v", err)
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "Erreur interne lors de la lecture de l'historique."})
 				return
 			}
 			nomFichier := fmt.Sprintf("loupe-%s.yml", time.Now().Format("2006-01-02"))
