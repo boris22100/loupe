@@ -216,3 +216,13 @@ La suite vérifie automatiquement :
 * **Accessibilité (WCAG 2.1 AA)** : structure sémantique française, lien d'évitement, attributs ARIA et ratio de contraste `>= 4,5:1` sur les thèmes **BoWiz**, **Sombre** et **Clair**.
 
 Voir l'historique complet dans [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Sécurité, Accessibilité & Documentation
+
+* **Image `FROM scratch` & CI Trivy** : l'image Docker finale ne contient que le binaire Go statique et les certificats racines (`0` paquet OS). Un scan **Trivy** bloquant (`HIGH`/`CRITICAL`) s'exécute automatiquement dans GitHub Actions avant chaque publication sur GHCR.
+* **Politique de sécurité** : [SECURITY.md](SECURITY.md)
+* **Accessibilité WCAG 2.1 AA & Green IT** : [ACCESSIBILITY.md](ACCESSIBILITY.md)
+* **Tutoriel complet & guides pas à pas** : [Wiki du projet](https://github.com/boris22100/loupe/wiki)
+* **Historique des versions** : [CHANGELOG.md](CHANGELOG.md)

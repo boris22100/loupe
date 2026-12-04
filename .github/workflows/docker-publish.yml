@@ -1,4 +1,4 @@
-name: Tests, publication Docker GHCR et binaires Release
+name: Tests, scan Trivy, publication Docker GHCR et binaires Release
 
 on:
   push:
@@ -28,9 +28,30 @@ jobs:
       - name: Lancer la suite de tests Go
         run: CGO_ENABLED=0 go test -v -count=1 ./...
 
+  trivy-scan:
+    name: Scan de vulnérabilités Trivy (bloquant HIGH/CRITICAL)
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Compiler l'image locale pour analyse
+        run: docker build -t loupe-scan:ci .
+
+      - name: Scanner l'image avec Trivy
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --exit-code 1 \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            loupe-scan:ci
+
   build-and-push:
     name: Compiler et publier l'image Docker multi-architecture
-    needs: tests
+    needs: [tests, trivy-scan]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -40,7 +61,7 @@ jobs:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
 
-      - name: Configurer QEMU (pour les étapes Alpine ARM64)
+      - name: Configurer QEMU (pour les étapes ARM64)
         uses: docker/setup-qemu-action@v3
 
       - name: Configurer Docker Buildx
@@ -78,7 +99,7 @@ jobs:
 
   release-binaries:
     name: Publier les binaires statiques (systemd amd64 / arm64)
-    needs: tests
+    needs: [tests, trivy-scan]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -95,8 +116,8 @@ jobs:
       - name: Compiler les binaires statiques Linux
         run: |
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o dist/loupe-linux-amd64 ./cmd/loupe
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o dist/loupe-linux-arm64 ./cmd/loupe
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/loupe-linux-amd64 ./cmd/loupe
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/loupe-linux-arm64 ./cmd/loupe
           (cd dist && sha256sum loupe-linux-* > checksums.txt)
 
       - name: Publier la GitHub Release
@@ -106,5 +127,5 @@ jobs:
         run: |
           gh release create "$TAG" dist/loupe-linux-amd64 dist/loupe-linux-arm64 dist/checksums.txt \
             --title "Loupe $TAG" \
-            --notes "Image Docker GHCR multi-arch et binaires statiques Linux (amd64 / arm64) pour le mode serveur et --agent." \
+            --notes "Image Docker GHCR multi-arch (FROM scratch, validée Trivy) et binaires statiques Linux (amd64 / arm64) pour le mode serveur et --agent." \
             || gh release upload "$TAG" dist/loupe-linux-amd64 dist/loupe-linux-arm64 dist/checksums.txt --clobber
