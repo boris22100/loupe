@@ -3,6 +3,11 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.6.4] - 2026-12-04
+
+### Sécurité
+* Passage de l'image Docker finale sur `FROM scratch` (binaire statique + `ca-certificates.crt` uniquement) : suppression complète des paquets Alpine (`busybox`, `busybox-binsh`, `ssl_client`, `zlib`) et résolution des CVE-2026-140044 et CVE-2026-4738.
+
 ## [0.6.3] - 2026-12-04
 
 ### Corrigé

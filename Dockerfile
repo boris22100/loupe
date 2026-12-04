@@ -1,16 +1,28 @@
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
-WORKDIR /src
-COPY go.mod ./
-COPY . .
-RUN go mod tidy && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /loupe ./cmd/loupe
 
-FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 1000 loupe
+WORKDIR /src
+RUN apk add --no-cache ca-certificates
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/loupe ./cmd/loupe && \
+    mkdir -p /out/config /out/data
+
+FROM scratch
+
 WORKDIR /app
-COPY --from=builder /loupe /usr/local/bin/loupe
-RUN mkdir -p /app/data && chown -R loupe:loupe /app
-USER loupe
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder --chown=1000:1000 /out/loupe /app/loupe
+COPY --from=builder --chown=1000:1000 /out/config /app/config
+COPY --from=builder --chown=1000:1000 /out/data /app/data
+
+USER 1000:1000
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/loupe"]
+
+ENTRYPOINT ["/app/loupe"]
