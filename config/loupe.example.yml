@@ -3,20 +3,33 @@ general:
   sous_titre: "Surveillance d'infrastructure"
   intervalle: 30s
   fuseau: "Europe/Paris"
+  theme: "bowiz" # bowiz (défaut), sombre, clair
 
 alertes:
   confirmation_echecs: 2
   canaux:
     - nom: "notifications-infra"
-      type: webhook # mattermost, discord, ntfy, webhook
+      type: mattermost # mattermost, discord, ntfy, webhook
       url: "${LOUPE_WEBHOOK_URL}"
 
 groupes:
   - nom: "INFRASTRUCTURE"
     sondes:
+      - nom: "Serveur hôte"
+        type: systeme
+        seuil_cpu: 90
+        seuil_ram: 90
+        seuil_disque: 85
+      - nom: "Températures"
+        type: temperature
+        seuil_cpu: 80
+        seuil_nvme: 65
       - nom: "Serveur principal (SSH)"
         type: tcp
         cible: "host.docker.internal:22"
+
+  - nom: "DOCKER"
+    sondes:
       - nom: "Conteneurs Docker"
         type: docker
         socket: "/var/run/docker.sock"
@@ -32,15 +45,15 @@ groupes:
         cible: "192.168.1.1"
       - nom: "AdGuard Home"
         type: adguard
-        url: "http://192.168.1.6:8080"
+        url: "http://192.168.1.2:8080"
         utilisateur: "${ADGUARD_USER}"
         mot_de_passe: "${ADGUARD_PASS}"
       - nom: "Résolution DNS locale"
         type: dns
-        serveur: "192.168.1.6"
+        serveur: "192.168.1.2"
         domaine: "example.org"
 
-  - nom: "SERVICES & CERTIFICATS"
+  - nom: "SERVICES WEB"
     sondes:
       - nom: "Portail principal"
         type: http
