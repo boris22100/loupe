@@ -422,16 +422,16 @@ function badgeVersionAgent(s) {
     const list = Array.isArray(raw) ? raw : Object.values(raw);
     const e = (!Array.isArray(raw) && id && raw[id]) || list.find((x) => x && ((x.Rapport && x.Rapport.agent_id === id) || x.agent_id === id));
     const ver = String((e && ((e.Rapport && e.Rapport.version) || e.version)) || "").trim();
-    if (!ver) return ' <span class="hint-text">(version non signalée)</span>';
+    if (!ver) return ' <span class="hint-text">(sans version)</span>';
     const srv = String((agentsMeta && agentsMeta.version_serveur) || "").trim();
     const warn = srv && ver !== srv;
-    return ` <span class="${warn ? "type-tag warn" : "type-tag"}" title="Version agent">v${esc(ver)}${warn ? ` · maj (${esc(srv)})` : ""}</span>`;
-  } catch (_) {
-    return "";
-  }
+    return ` <span class="${warn ? "type-tag warn" : "type-tag"}">v${esc(ver)}${warn ? ` · maj (${esc(srv)})` : ""}</span>`;
+  } catch (_) { return ""; }
 }
 
 function renderGroups() {
+  try {
+
 renderGroupSelects();
 const groupes = cfg.groupes || [];
 if (groupes.length === 0) {
@@ -483,6 +483,9 @@ return `
 `;
 })
 .join("");
+  } catch (e) {
+    if (typeof elAdminGroups !== "undefined" && elAdminGroups) elAdminGroups.innerHTML = `<div class="test-result erreur">${esc(e.message || e)}</div>`;
+  }
 }
 function ressourcesVisiblesPg() {
 if (!pgData) return [];
