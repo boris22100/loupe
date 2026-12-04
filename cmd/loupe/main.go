@@ -66,7 +66,6 @@ func surveillerConfig(ctx context.Context, chemin string, moteur *engine.Moteur)
 			if err != nil || h == dernierHash {
 				continue
 			}
-			// Court délai pour laisser un éditeur finir son écriture atomique
 			time.Sleep(150 * time.Millisecond)
 			if h2, err := hashFichier(chemin); err == nil {
 				h = h2
@@ -107,12 +106,12 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.NouveauHandler(moteur, broker),
+		Handler:           server.NouveauHandler(moteur, broker, configPath),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
 	go func() {
-		log.Printf("Loupe démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
+		log.Printf("Loupe v0.3.1 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Erreur serveur HTTP : %v", err)
 		}

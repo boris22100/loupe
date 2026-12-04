@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="bowiz">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,10 +13,20 @@
         <div class="brand-title">
           <span id="global-dot" class="dot dot-ok"></span>
           <h1 id="app-nom">Loupe</h1>
+          <span class="brand-badge">BoWiz</span>
         </div>
         <p id="app-sous-titre" class="subtitle">Surveillance d'infrastructure</p>
       </div>
+
       <div class="summary">
+        <div class="topbar-actions">
+          <div class="theme-switch" role="group" aria-label="Choix du thème">
+            <button type="button" class="theme-btn" data-set-theme="bowiz">BoWiz</button>
+            <button type="button" class="theme-btn" data-set-theme="sombre">Sombre</button>
+            <button type="button" class="theme-btn" data-set-theme="clair">Clair</button>
+          </div>
+          <a href="/admin" class="nav-btn">Administration</a>
+        </div>
         <div class="counters">
           <span class="pill pill-ok"><strong id="cnt-ok">0</strong> OK</span>
           <span class="pill pill-degrade"><strong id="cnt-degrade">0</strong> Dégradé</span>
@@ -32,7 +42,7 @@
     <main id="groupes" class="groupes"></main>
 
     <footer class="footer">
-      <span id="footer-version">Loupe v0.3.0</span>
+      <span id="footer-version">Loupe v0.3.1</span>
       <span id="footer-uptime">—</span>
     </footer>
   </div>
@@ -74,7 +84,7 @@
           <div class="kpi-card">
             <span class="kpi-label">Latence P95</span>
             <strong id="kpi-p95" class="kpi-val">—</strong>
-            <span class="kpi-sub">95e centile</span>
+            <span id="kpi-sub-p95" class="kpi-sub">95e centile</span>
           </div>
           <div class="kpi-card">
             <span class="kpi-label">Min / Max</span>

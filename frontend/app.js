@@ -1,4 +1,34 @@
 (() => {
+  const THEME_KEY = "loupe_theme";
+  const themeBtns = Array.from(document.querySelectorAll("[data-set-theme]"));
+
+  function appliquerTheme(theme, persister = false) {
+    const t = ["bowiz", "sombre", "clair"].includes(theme) ? theme : "bowiz";
+    document.documentElement.dataset.theme = t;
+    themeBtns.forEach((b) => b.classList.toggle("active", b.dataset.setTheme === t));
+    if (persister) {
+      try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+    }
+  }
+
+  function themeInitial(defautServeur) {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved) return saved;
+    } catch (_) {}
+    return defautServeur || "bowiz";
+  }
+
+  appliquerTheme(themeInitial("bowiz"), false);
+  themeBtns.forEach((b) => {
+    b.addEventListener("click", () => {
+      appliquerTheme(b.dataset.setTheme, true);
+      if (sondeActiveID && dernierDetail) {
+        renderChart(dernierDetail.points, dernierDetail.periode_heures);
+      }
+    });
+  });
+
   const elNom = document.getElementById("app-nom");
   const elSousTitre = document.getElementById("app-sous-titre");
   const elGlobalDot = document.getElementById("global-dot");
@@ -28,11 +58,16 @@
   const elIncidents = document.getElementById("incidents-list");
   const periodBtns = Array.from(document.querySelectorAll(".period-btn"));
 
-  let dernierEtat = null;
   let sondeActiveID = null;
   let periodeActive = 24;
+  let dernierDetail = null;
+  let themeServeurApplique = false;
 
-  elFooterVersion.textContent = "Loupe v0.3.0";
+  elFooterVersion.textContent = "Loupe v0.3.1";
+
+  function cssVar(nom) {
+    return getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
+  }
 
   function esc(str) {
     return String(str ?? "")
@@ -95,9 +130,9 @@
   }
 
   function couleurStatut(statut) {
-    if (statut === "erreur") return "#ef4444";
-    if (statut === "degrade") return "#f59e0b";
-    return "#22c55e";
+    if (statut === "erreur") return cssVar("--erreur") || "#ef4444";
+    if (statut === "degrade") return cssVar("--degrade") || "#f59e0b";
+    return cssVar("--ok") || "#22c55e";
   }
 
   function libelleStatut(statut) {
@@ -107,7 +142,11 @@
   }
 
   function renderEtat(etat) {
-    dernierEtat = etat;
+    if (!themeServeurApplique && etat.theme) {
+      appliquerTheme(themeInitial(etat.theme), false);
+      themeServeurApplique = true;
+    }
+
     document.title = `${etat.nom || "Loupe"} — ${etat.sous_titre || "Surveillance"}`;
     elNom.textContent = etat.nom || "Loupe";
     elSousTitre.textContent = etat.sous_titre || "";
@@ -176,6 +215,12 @@
       return;
     }
 
+    const accent = cssVar("--accent") || "#14d8b4";
+    const border = cssVar("--border") || "#1e3350";
+    const muted = cssVar("--muted") || "#8ea6c5";
+    const bg = cssVar("--bg") || "#08101c";
+    const textCol = cssVar("--text") || "#edf4fc";
+
     const W = 620;
     const H = 215;
     const padL = 42;
@@ -209,8 +254,8 @@
       .map((v) => {
         const y = yOf(v).toFixed(1);
         return `
-          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#232d3f" stroke-dasharray="3 3" />
-          <text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" fill="#8b99b0" font-size="10" font-family="monospace">${v}</text>
+          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${border}" stroke-dasharray="3 3" />
+          <text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" fill="${muted}" font-size="10" font-family="monospace">${v}</text>
         `;
       })
       .join("");
@@ -228,7 +273,7 @@
       .filter((c) => c.p.statut !== "ok")
       .map(
         (c) =>
-          `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="${couleurStatut(c.p.statut)}" stroke="#0c1017" stroke-width="1" />`
+          `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="${couleurStatut(c.p.statut)}" stroke="${bg}" stroke-width="1" />`
       )
       .join("");
 
@@ -240,20 +285,20 @@
       <svg id="lat-svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Graphique de latence">
         <defs>
           <linearGradient id="latGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.01" />
+            <stop offset="0%" stop-color="${accent}" stop-opacity="0.30" />
+            <stop offset="100%" stop-color="${accent}" stop-opacity="0.01" />
           </linearGradient>
         </defs>
         ${gridSvg}
         <path d="${areaPath}" fill="url(#latGrad)" />
-        <path d="${linePath}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="${linePath}" fill="none" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round" />
         ${alertDots}
         <g opacity="0.9">${ribbonSvg}</g>
-        <text x="${padL}" y="${H - 6}" fill="#8b99b0" font-size="10" font-family="monospace">${esc(tStart)}</text>
-        <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#8b99b0" font-size="10" font-family="monospace">${esc(tMid)}</text>
-        <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#8b99b0" font-size="10" font-family="monospace">${esc(tEnd)}</text>
-        <line id="svg-cursor" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#e6edf7" stroke-opacity="0.45" stroke-dasharray="2 2" visibility="hidden" />
-        <circle id="svg-focus" cx="0" cy="0" r="4" fill="#38bdf8" stroke="#0c1017" stroke-width="1.5" visibility="hidden" />
+        <text x="${padL}" y="${H - 6}" fill="${muted}" font-size="10" font-family="monospace">${esc(tStart)}</text>
+        <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${muted}" font-size="10" font-family="monospace">${esc(tMid)}</text>
+        <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="${muted}" font-size="10" font-family="monospace">${esc(tEnd)}</text>
+        <line id="svg-cursor" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="${textCol}" stroke-opacity="0.45" stroke-dasharray="2 2" visibility="hidden" />
+        <circle id="svg-focus" cx="0" cy="0" r="4" fill="${accent}" stroke="${bg}" stroke-width="1.5" visibility="hidden" />
         <rect id="svg-hit" x="${padL}" y="${padT}" width="${plotW}" height="${plotH + ribbonH + 14}" fill="transparent" style="cursor:crosshair" />
       </svg>
     `;
@@ -296,6 +341,7 @@
   }
 
   function renderDetail(d) {
+    dernierDetail = d;
     elDrawerDot.className = dotClass(d.statut);
     elDrawerTitre.textContent = d.nom;
     elDrawerMeta.textContent = `${d.groupe} · ${d.type.toUpperCase()}`;
@@ -356,15 +402,14 @@
 
   function fermerDetail() {
     sondeActiveID = null;
+    dernierDetail = null;
     elBackdrop.classList.add("hidden");
     elBackdrop.setAttribute("aria-hidden", "true");
   }
 
   elGroupes.addEventListener("click", (e) => {
     const row = e.target.closest(".sonde-row");
-    if (row && row.dataset.sondeId) {
-      ouvrirDetail(row.dataset.sondeId);
-    }
+    if (row && row.dataset.sondeId) ouvrirDetail(row.dataset.sondeId);
   });
 
   elGroupes.addEventListener("keydown", (e) => {
@@ -389,9 +434,7 @@
     btn.addEventListener("click", () => {
       periodeActive = Number(btn.dataset.heures) || 24;
       periodBtns.forEach((b) => b.classList.toggle("active", b === btn));
-      if (sondeActiveID) {
-        rafraichirDetail(sondeActiveID, periodeActive, false);
-      }
+      if (sondeActiveID) rafraichirDetail(sondeActiveID, periodeActive, false);
     });
   });
 
@@ -402,9 +445,7 @@
       elSseBadge.classList.remove("offline");
     };
     es.onmessage = (ev) => {
-      try {
-        renderEtat(JSON.parse(ev.data));
-      } catch (_) {}
+      try { renderEtat(JSON.parse(ev.data)); } catch (_) {}
     };
     es.onerror = () => {
       elSseBadge.textContent = "Reconnexion…";

@@ -3,6 +3,9 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"io/fs"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +13,7 @@ import (
 	"time"
 
 	"github.com/boris22100/loupe/frontend"
+	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/engine"
 )
 
@@ -56,8 +60,19 @@ func (b *Broker) Diffuser(etat engine.EtatGlobal) {
 	b.mu.RUnlock()
 }
 
-func NouveauHandler(moteur *engine.Moteur, broker *Broker) http.Handler {
+func ecrireJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func NouveauHandler(moteur *engine.Moteur, broker *Broker, configPath string) http.Handler {
 	mux := http.NewServeMux()
+	auth := NouvelAuthDepuisEnv()
+	if !auth.EstActif() {
+		log.Println("Administration désactivée : définir LOUPE_ADMIN_PASS dans .env pour activer /admin")
+	}
 
 	mux.HandleFunc("/sante", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -65,9 +80,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker) http.Handler {
 	})
 
 	mux.HandleFunc("/api/etat", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(moteur.Etat())
+		ecrireJSON(w, http.StatusOK, moteur.Etat())
 	})
 
 	mux.HandleFunc("/api/sonde", func(w http.ResponseWriter, r *http.Request) {
@@ -93,9 +106,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker) http.Handler {
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(detail)
+		ecrireJSON(w, http.StatusOK, detail)
 	})
 
 	mux.HandleFunc("/api/flux", func(w http.ResponseWriter, r *http.Request) {
@@ -137,6 +148,124 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker) http.Handler {
 			}
 		}
 	})
+
+	// Authentification administration
+	mux.HandleFunc("/api/auth/moi", func(w http.ResponseWriter, r *http.Request) {
+		user, ok := auth.UtilisateurSession(r)
+		ecrireJSON(w, http.StatusOK, map[string]any{
+			"admin_actif": auth.EstActif(),
+			"authentifie": ok,
+			"utilisateur": user,
+			"theme":       moteur.Etat().Theme,
+		})
+	})
+
+	mux.HandleFunc("/api/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if !auth.EstActif() {
+			ecrireJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"erreur": "Administration non configurée (définir LOUPE_ADMIN_PASS dans .env).",
+			})
+			return
+		}
+
+		ip := ipClient(r)
+		if bloque, reste := auth.EstBloque(ip); bloque {
+			ecrireJSON(w, http.StatusTooManyRequests, map[string]string{
+				"erreur": fmt.Sprintf("Trop de tentatives. Réessayez dans %d s.", int(reste.Seconds())+1),
+			})
+			return
+		}
+
+		var body struct {
+			Utilisateur string `json:"utilisateur"`
+			MotDePasse  string `json:"mot_de_passe"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "requête invalide"})
+			return
+		}
+
+		token, ok := auth.VerifierIdentifiants(ip, body.Utilisateur, body.MotDePasse)
+		if !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Identifiant ou mot de passe incorrect."})
+			return
+		}
+
+		auth.PoserCookie(w, r, token)
+		ecrireJSON(w, http.StatusOK, map[string]any{
+			"authentifie": true,
+			"utilisateur": strings.TrimSpace(body.Utilisateur),
+		})
+	})
+
+	mux.HandleFunc("/api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		auth.EffacerCookie(w, r)
+		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+
+	// API Administration protégée
+	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			return
+		}
+
+		switch r.Method {
+		case http.MethodGet:
+			cfgBrut, err := config.ChargerBrut(configPath)
+			if err != nil {
+				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+				return
+			}
+			ecrireJSON(w, http.StatusOK, cfgBrut)
+
+		case http.MethodPut:
+			var nouvelle config.Config
+			if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&nouvelle); err != nil {
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": fmt.Sprintf("JSON invalide : %v", err)})
+				return
+			}
+			if err := config.Sauvegarder(configPath, &nouvelle); err != nil {
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+				return
+			}
+			cfgEtendue, err := config.Charger(configPath)
+			if err != nil {
+				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+				return
+			}
+			moteur.Recharger(cfgEtendue)
+			log.Printf("Configuration mise à jour depuis /admin (%d groupe(s))", len(cfgEtendue.Groupes))
+			ecrireJSON(w, http.StatusOK, map[string]any{
+				"ok":      true,
+				"groupes": len(cfgEtendue.Groupes),
+			})
+
+		default:
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+		}
+	})
+
+	serveAdminHTML := func(w http.ResponseWriter, r *http.Request) {
+		data, err := fs.ReadFile(frontend.Fichiers, "admin.html")
+		if err != nil {
+			http.Error(w, "page admin introuvable", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(data)
+	}
+	mux.HandleFunc("/admin", serveAdminHTML)
+	mux.HandleFunc("/admin/", serveAdminHTML)
 
 	mux.Handle("/", http.FileServer(http.FS(frontend.Fichiers)))
 	return mux

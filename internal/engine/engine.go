@@ -33,6 +33,7 @@ type EtatGroupe struct {
 type EtatGlobal struct {
 	Nom             string       `json:"nom"`
 	SousTitre       string       `json:"sous_titre"`
+	Theme           string       `json:"theme"`
 	IntervalleSec   int          `json:"intervalle_sec"`
 	StatutGlobal    string       `json:"statut_global"` // ok, degrade, erreur
 	TotalOk         int          `json:"total_ok"`
@@ -195,6 +196,7 @@ func (m *Moteur) balayer(ctx context.Context) {
 	nouvelEtat := EtatGlobal{
 		Nom:             cfg.General.Nom,
 		SousTitre:       cfg.General.SousTitre,
+		Theme:           cfg.General.Theme,
 		IntervalleSec:   int(cfg.IntervalleDuration().Seconds()),
 		StatutGlobal:    statutGlobal,
 		TotalOk:         totalOk,
