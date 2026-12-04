@@ -61,7 +61,7 @@ func checkHTTP(ctx context.Context, s config.Sonde) Resultat {
 	if err != nil {
 		return Resultat{Statut: "erreur", Detail: "URL invalide"}
 	}
-	req.Header.Set("User-Agent", "Loupe/0.2.3")
+	req.Header.Set("User-Agent", "Loupe/0.3.0")
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
