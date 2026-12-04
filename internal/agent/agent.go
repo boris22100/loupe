@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"github.com/boris22100/loupe/internal/version"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -350,7 +351,7 @@ func (c *collecteur) collecter(ctx context.Context) RapportAgent {
 		Hostname:      host,
 		OS:            runtime.GOOS,
 		Arch:          runtime.GOARCH,
-		Version:       "0.7.0",
+		Version:       version.Version,
 		DateUnix:      time.Now().Unix(),
 		UptimeSec:     c.uptimeSec(),
 		CPUPct:        c.cpuPct(),

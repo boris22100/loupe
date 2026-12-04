@@ -355,6 +355,8 @@ func (m *Moteur) balayer(ctx context.Context) {
 
 	groupes := make([]EtatGroupe, len(cfg.Groupes))
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, 32)
+	actives := make(map[string]struct{})
 
 	for gi, grp := range cfg.Groupes {
 		maintGrp := cfg.Maintenance.Evaluer(debut, cfg.General.Fuseau, grp.Nom)
@@ -367,9 +369,16 @@ func (m *Moteur) balayer(ctx context.Context) {
 			Sondes:        make([]EtatSonde, len(grp.Sondes)),
 		}
 		for si, sonde := range grp.Sondes {
+			actives[sonde.ID] = struct{}{}
 			wg.Add(1)
 			go func(gi, si int, nomGroupe string, s config.Sonde, silencieux bool) {
 				defer wg.Done()
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-ctx.Done():
+					return
+				}
 				pCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 				defer cancel()
 
@@ -405,6 +414,9 @@ func (m *Moteur) balayer(ctx context.Context) {
 		}
 	}
 	wg.Wait()
+	if m.alertes != nil {
+		m.alertes.PurgerSondes(actives)
+	}
 
 	totalOk, totalDegrade, totalErreur := 0, 0, 0
 	for gi := range groupes {

@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"github.com/boris22100/loupe/internal/version"
 	"context"
 	"crypto/tls"
 	"fmt"
@@ -134,7 +135,7 @@ func verifierExternePangolin(ctx context.Context, rawURL string, verifierTLS, ss
 	if err != nil {
 		return sousResultat{statut: "erreur", texte: "Ext requête invalide"}
 	}
-	req.Header.Set("User-Agent", "Loupe/0.7.0")
+	req.Header.Set("User-Agent", "Loupe/" + version.Version)
 
 	resp, err := client.Do(req)
 	ms := time.Since(debut).Milliseconds()
@@ -223,7 +224,7 @@ func verifierInternePangolin(ctx context.Context, cible, extHost string) sousRes
 			req.Host = extHost
 		}
 		req.Header.Set("X-Forwarded-Proto", "https")
-		req.Header.Set("User-Agent", "Loupe/0.7.0")
+		req.Header.Set("User-Agent", "Loupe/" + version.Version)
 
 		resp, err := client.Do(req)
 		ms := time.Since(debut).Milliseconds()

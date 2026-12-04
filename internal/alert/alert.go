@@ -31,6 +31,22 @@ func Nouveau(cfg config.Alertes) *Gestionnaire {
 	}
 }
 
+
+func (g *Gestionnaire) PurgerSondes(actives map[string]struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for id := range g.echecs {
+		if _, ok := actives[id]; !ok {
+			delete(g.echecs, id)
+		}
+	}
+	for id := range g.enAlerte {
+		if _, ok := actives[id]; !ok {
+			delete(g.enAlerte, id)
+		}
+	}
+}
+
 func (g *Gestionnaire) MettreAJour(cfg config.Alertes) {
 	g.mu.Lock()
 	g.cfg = cfg

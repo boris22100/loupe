@@ -3,6 +3,18 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.1] - 2026-12-04
+
+### Performance & Green IT
+* **Compression `gzip` & Cache HTTP** : ajout d'un middleware `gzip` (hors SSE `/api/flux`, `-75 %` de bande passante) et `Cache-Control: public, max-age=86400` sur les assets statiques (`no-store` sur HTML).
+* **Budget Green IT gzip** : suivi du poids compressé (`< 50 Ko`) dans `frontend/quality_test.go`.
+* **Requête SQLite directe (C2)** : suppression de l'introspection `sqlite_master` / `PRAGMA table_info` dans `RelevesDepuis()`.
+
+### Qualité
+* **Version centralisée (C1)** : package `internal/version` injectable via `-ldflags -X`.
+* **Sémaphore de balayage (C3)** : limitation à 32 sondes concurrentes dans `Moteur.balayer()`.
+* **Purge alertes (C6)** : nettoyage des compteurs d'échecs des sondes supprimées via `PurgerSondes()`.
+
 ## [0.7.0] - 2026-12-04
 
 ### Sécurité

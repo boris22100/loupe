@@ -18,66 +18,11 @@ type PointReleve struct {
 }
 
 func (s *Store) RelevesDepuis(ctx context.Context, sondeID string, depuis time.Time) ([]PointReleve, error) {
-	var table string
-	err := s.db.QueryRowContext(
-		ctx,
-		`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 1`,
-	).Scan(&table)
-	if err != nil {
-		return nil, fmt.Errorf("table historique introuvable : %w", err)
-	}
-
-	colsRows, err := s.db.QueryContext(ctx, fmt.Sprintf(`PRAGMA table_info("%s")`, table))
-	if err != nil {
-		return nil, fmt.Errorf("inspection schéma %s : %w", table, err)
-	}
-	defer colsRows.Close()
-
-	var colSonde, colStatut, colLatence, colDetail, colValeur, colDate string
-	for colsRows.Next() {
-		var cid, notNull, pk int
-		var name, colType string
-		var dflt any
-		if err := colsRows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
-			continue
-		}
-		low := strings.ToLower(name)
-		switch {
-		case low == "sonde_id" || low == "sondeid" || low == "probe_id":
-			colSonde = name
-		case low == "statut" || low == "status":
-			colStatut = name
-		case low == "latence_ms" || low == "latencems" || low == "latency_ms" || low == "latence":
-			colLatence = name
-		case low == "detail" || low == "message":
-			colDetail = name
-		case low == "valeur" || low == "value":
-			colValeur = name
-		case strings.Contains(low, "date") || strings.Contains(low, "cree") ||
-			strings.Contains(low, "horodatage") || strings.Contains(low, "time") ||
-			low == "ts" || low == "created_at":
-			if colDate == "" {
-				colDate = name
-			}
-		}
-	}
-	if colSonde == "" || colStatut == "" || colLatence == "" || colDate == "" {
-		return nil, fmt.Errorf("colonnes attendues incomplètes dans %s", table)
-	}
-
-	exprDetail := `''`
-	if colDetail != "" {
-		exprDetail = fmt.Sprintf(`COALESCE("%s", '')`, colDetail)
-	}
-	exprValeur := `''`
-	if colValeur != "" {
-		exprValeur = fmt.Sprintf(`COALESCE("%s", '')`, colValeur)
-	}
-
-	query := fmt.Sprintf(
-		`SELECT "%s", "%s", "%s", %s, %s FROM "%s" WHERE "%s" = ? ORDER BY rowid DESC LIMIT 25000`,
-		colDate, colStatut, colLatence, exprDetail, exprValeur, table, colSonde,
-	)
+	const query = `SELECT horodatage, statut, latence_ms, COALESCE(detail, ''), COALESCE(valeur, '')
+		FROM releves
+		WHERE sonde_id = ?
+		ORDER BY rowid DESC
+		LIMIT 25000`
 
 	rows, err := s.db.QueryContext(ctx, query, sondeID)
 	if err != nil {
