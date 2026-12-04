@@ -1,7 +1,7 @@
 package server
 
 import (
-	"[github.com/boris22100/loupe/internal/version](https://github.com/boris22100/loupe/internal/version)"
+	""github.com/boris22100/loupe/internal/version"""
 	"context"
 	"encoding/json"
 	"fmt"
