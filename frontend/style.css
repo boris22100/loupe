@@ -1,25 +1,25 @@
 /* Thème BoWiz (par défaut) */
 :root,
 :root[data-theme="bowiz"] {
-  --bg: #08101c;
-  --bg-accent: radial-gradient(circle at 12% 0%, rgba(20, 216, 180, 0.10), transparent 42%),
-               radial-gradient(circle at 88% 4%, rgba(245, 176, 65, 0.08), transparent 36%);
-  --surface: #0f1b2d;
-  --surface-alt: #0b1524;
-  --surface-hover: #15253d;
-  --border: #1e3350;
-  --text: #edf4fc;
-  --muted: #8ea6c5;
-  --ok: #14d8b4;
+  --bg: #0d2f43;
+  --bg-accent: radial-gradient(circle at 10% 0%, rgba(53, 196, 124, 0.11), transparent 44%),
+               radial-gradient(circle at 90% 4%, rgba(28, 92, 126, 0.22), transparent 40%);
+  --surface: #123b52;
+  --surface-alt: #0a2637;
+  --surface-hover: #174762;
+  --border: #1e526e;
+  --text: #f0f7fa;
+  --muted: #8fb3c9;
+  --ok: #35c47c;
   --degrade: #f5b041;
   --erreur: #f87171;
-  --vide: #64748b;
-  --accent: #14d8b4;
-  --accent-soft: rgba(20, 216, 180, 0.14);
-  --accent-text: #06211c;
-  --badge-bg: linear-gradient(135deg, rgba(20, 216, 180, 0.2), rgba(245, 176, 65, 0.2));
-  --badge-border: rgba(20, 216, 180, 0.45);
-  --badge-color: #7ff5df;
+  --vide: #6c8ca0;
+  --accent: #35c47c;
+  --accent-soft: rgba(53, 196, 124, 0.16);
+  --accent-text: #062419;
+  --badge-bg: rgba(53, 196, 124, 0.14);
+  --badge-border: rgba(53, 196, 124, 0.48);
+  --badge-color: #6ee7a8;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -1163,4 +1163,25 @@ code {
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+
+/* Logo vectoriel Loupe */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+}
+.brand-text .subtitle {
+  margin: 2px 0 0 0;
+}
+.brand-logo {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: block;
 }
