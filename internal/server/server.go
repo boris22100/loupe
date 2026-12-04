@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/boris22100/loupe/frontend"
+	"github.com/boris22100/loupe/internal/agent"
 	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/engine"
 	"github.com/boris22100/loupe/internal/probe"
@@ -246,6 +247,38 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 	mux.HandleFunc("/api/flux", func(w http.ResponseWriter, r *http.Request) {
 		servirFluxSSE(w, r, broker, moteur.Etat())
+	})
+
+
+	// --- Remontée Push des agents distants ---
+	mux.HandleFunc("/api/agent/push", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		var rep agent.RapportAgent
+		if err := json.NewDecoder(io.LimitReader(r.Body, 32<<10)).Decode(&rep); err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "payload agent invalide"})
+			return
+		}
+		agentID := strings.TrimSpace(r.Header.Get("X-Agent-Id"))
+		if agentID == "" {
+			agentID = strings.TrimSpace(rep.AgentID)
+		}
+		secret := ""
+		authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
+		if strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
+			secret = strings.TrimSpace(authHdr[7:])
+		} else {
+			secret = strings.TrimSpace(r.Header.Get("X-Agent-Secret"))
+		}
+		if !moteur.VerifierAgent(agentID, secret) {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Agent non autorisé."})
+			return
+		}
+		rep.AgentID = agentID
+		agent.RegistreGlobal.Enregistrer(rep)
+		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
 	// --- Page de statut publique (lecture seule, expurgée) ---

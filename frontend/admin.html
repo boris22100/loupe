@@ -317,7 +317,7 @@
     </main>
 
     <footer class="footer">
-      <span>Loupe v0.5.1 · Administration</span>
+      <span>Loupe v0.6.0 · Administration</span>
       <span id="admin-user-label">—</span>
     </footer>
   </div>
@@ -337,6 +337,7 @@
           <label class="field">
             <span>Type de sonde</span>
             <select id="p-type">
+              <option value="agent">Agent distant (Push)</option>
               <option value="pangolin">Pangolin (URL externe + cible interne)</option>
               <option value="http">HTTP / HTTPS (site web)</option>
               <option value="ping">Ping ICMP (IP / hôte)</option>
@@ -373,6 +374,43 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+
+  <div id="agent-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ag-modal-title">
+      <div class="drawer-head">
+        <div>
+          <h2 id="ag-modal-title">Déployer l'agent Push</h2>
+          <p id="ag-modal-sub" class="drawer-meta">—</p>
+        </div>
+        <button id="ag-modal-close" type="button" class="btn-close" aria-label="Fermer">✕</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="form-grid-3">
+          <label class="field"><span>URL Loupe (<code>LOUPE_ENDPOINT</code>)</span><input id="ag-endpoint" type="text"></label>
+          <label class="field"><span>Intervalle</span><input id="ag-interval" type="text" value="30s"></label>
+          <label class="field"><span>Architecture (systemd)</span><select id="ag-arch"><option value="amd64">Linux amd64 (x86_64)</option><option value="arm64">Linux arm64 (Raspberry Pi)</option></select></label>
+        </div>
+        <div class="ag-bar">
+          <div class="period-switch" role="tablist" aria-label="Mode de déploiement">
+            <button type="button" class="period-btn active" data-ag-tab="compose">Docker Compose</button>
+            <button type="button" class="period-btn" data-ag-tab="systemd">Service systemd</button>
+            <button type="button" class="period-btn" data-ag-tab="run">Docker Run</button>
+          </div>
+          <label class="check-field"><input id="ag-docker" type="checkbox" checked> Inclure Docker</label>
+        </div>
+        <p class="hint-text" style="margin:0;">Si Loupe est derrière le SSO Pangolin, ajoute une règle <code>allow</code> sur le chemin <code>/api/agent/push</code> (protégé par secret individuel).</p>
+        <pre class="code-box"><code id="ag-snippet"></code></pre>
+        <div class="modal-actions modal-actions-split">
+          <span id="ag-copy-msg" class="save-feedback"></span>
+          <div class="save-actions">
+            <button id="ag-btn-copy" type="button" class="btn-primary">Copier</button>
+            <button id="ag-btn-close2" type="button" class="btn-secondary">Fermer</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

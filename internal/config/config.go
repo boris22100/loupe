@@ -115,7 +115,11 @@ type Sonde struct {
 	SeuilCPU      int      `yaml:"seuil_cpu,omitempty" json:"seuil_cpu,omitempty"`
 	SeuilRAM      int      `yaml:"seuil_ram,omitempty" json:"seuil_ram,omitempty"`
 	SeuilDisque   int      `yaml:"seuil_disque,omitempty" json:"seuil_disque,omitempty"`
-	SeuilNVMe     int      `yaml:"seuil_nvme,omitempty" json:"seuil_nvme,omitempty"`
+	SeuilNVMe       int      `yaml:"seuil_nvme,omitempty" json:"seuil_nvme,omitempty"`
+	SeuilTempCPU    int      `yaml:"seuil_temp_cpu,omitempty" json:"seuil_temp_cpu,omitempty"`
+	AgentID         string   `yaml:"agent_id,omitempty" json:"agent_id,omitempty"`
+	AgentSecret     string   `yaml:"agent_secret,omitempty" json:"agent_secret,omitempty"`
+	DelaiExpiration int      `yaml:"delai_expiration,omitempty" json:"delai_expiration,omitempty"`
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
@@ -397,6 +401,8 @@ func EtendreSonde(s Sonde) Sonde {
 	s.CheminProc = os.ExpandEnv(s.CheminProc)
 	s.CheminDisque = os.ExpandEnv(s.CheminDisque)
 	s.CheminSys = os.ExpandEnv(s.CheminSys)
+	s.AgentID = os.ExpandEnv(s.AgentID)
+	s.AgentSecret = os.ExpandEnv(s.AgentSecret)
 	return s
 }
 

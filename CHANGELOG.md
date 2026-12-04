@@ -3,6 +3,15 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.6.0] - 2026-12-04
+
+### Ajouté
+* **Mode Agent Push (`--agent` / `LOUPE_MODE=agent`)** : collecte CPU, RAM, disque, uptime, températures CPU/NVMe (avec repli `thermal_zone0` pour Raspberry Pi) et état Docker optionnel, poussés vers `POST /api/agent/push` sans ouvrir de port entrant.
+* **Sonde `agent`** : vérification du battement de cœur (`delai_expiration`) et des seuils CPU %, RAM %, Disque %, Température CPU °C et NVMe °C, authentifiée par jeton Bearer en temps constant (`SHA-256`).
+* **Générateur de déploiement dans `/admin`** : génération aléatoire du secret et modale **Déployer** avec onglets **Docker Compose**, **Service `systemd`** (`amd64`/`arm64`) et **Docker Run**.
+* **Binaires statiques en GitHub Release** : publication automatique de `loupe-linux-amd64`, `loupe-linux-arm64` et `checksums.txt` sur chaque tag `v*.*.*`.
+* **Tests unitaires agent** (`TestAgentPushAuthIsolationEtSeuils`) couvrant l'authentification, le blocage `404` sur `LOUPE_STATUT_HOST`, les seuils et l'expiration.
+
 ## [0.5.1] - 2026-12-04
 
 ### Ajouté
