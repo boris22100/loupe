@@ -2,6 +2,9 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"strings"
 	"log"
 	"math"
 	"sync"
@@ -124,6 +127,31 @@ func (m *Moteur) configActuelle() *config.Config {
 	m.cfgMu.RLock()
 	defer m.cfgMu.RUnlock()
 	return m.cfg
+}
+
+
+func (m *Moteur) VerifierAgent(agentID, secret string) bool {
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" || secret == "" {
+		return false
+	}
+	cfg := m.configActuelle()
+	sHash := sha256.Sum256([]byte(secret))
+	for _, g := range cfg.Groupes {
+		for _, s := range g.Sondes {
+			if s.Type != "agent" {
+				continue
+			}
+			if strings.TrimSpace(s.AgentID) != agentID || s.AgentSecret == "" {
+				continue
+			}
+			refHash := sha256.Sum256([]byte(s.AgentSecret))
+			if subtle.ConstantTimeCompare(sHash[:], refHash[:]) == 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (m *Moteur) StatutPublicActif() bool {

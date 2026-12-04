@@ -88,3 +88,15 @@ groupes:
         sso_actif: false
         cible_interne: "https://linkstack:443"
         site_pangolin: "mon-site-principal"
+
+  - nom: "NOEUDS DISTANTS"
+    sondes:
+      - nom: "Raspberry Pi DNS"
+        type: agent
+        agent_id: "pidns"
+        agent_secret: "${AGENT_SECRET_PIDNS}"
+        delai_expiration: 90
+        seuil_cpu: 85
+        seuil_ram: 85
+        seuil_disque: 85
+        seuil_temp_cpu: 75

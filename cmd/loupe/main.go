@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"flag"
+	"strings"
 	"crypto/sha256"
 	"log"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/boris22100/loupe/internal/agent"
 	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/engine"
 	"github.com/boris22100/loupe/internal/server"
@@ -78,6 +81,18 @@ func surveillerConfig(ctx context.Context, chemin string, moteur *engine.Moteur)
 }
 
 func main() {
+	modeAgent := flag.Bool("agent", false, "Démarrer Loupe en mode agent Push")
+	flag.Parse()
+
+	if *modeAgent || strings.EqualFold(strings.TrimSpace(os.Getenv("LOUPE_MODE")), "agent") {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		if err := agent.Demarrer(ctx); err != nil {
+			log.Fatalf("Erreur agent : %v", err)
+		}
+		return
+	}
+
 	configPath := envOuDefaut("LOUPE_CONFIG", "config/loupe.yml")
 	dbPath := envOuDefaut("LOUPE_DB", "data/loupe.db")
 	addr := envOuDefaut("LOUPE_ADDR", ":8080")
@@ -119,7 +134,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Loupe v0.5.1 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
+		log.Printf("Loupe v0.6.0 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Erreur serveur HTTP : %v", err)
 		}

@@ -144,6 +144,7 @@ Toute variable `${MA_VARIABLE}` présente dans `config/loupe.yml` est résolue a
 | `docker` | `socket`, `ignorer` (liste de noms) | Compte les conteneurs `running` vs total (dégradé si écart). |
 | `docker_conteneur` | `conteneur`, `socket` | État, `HEALTHCHECK`, uptime réel et nombre de redémarrages d'un conteneur précis. |
 | `systeme` | `seuil_cpu` (`90`), `seuil_ram` (`90`), `seuil_disque` (`85`), `chemin_disque`, `chemin_proc` | Dégradé au-dessus des seuils, erreur à ≥ 95 % disque. |
+| `agent` | `agent_id`, `agent_secret`, `delai_expiration` (`90` s), seuils CPU/RAM/Disque/Temp | Reçoit en Push HTTPS (`POST /api/agent/push`) les métriques système, températures et Docker d'un nœud distant. |
 | `temperature` | `seuil_cpu` (`80`), `seuil_nvme` (`65`), `chemin_sys` | Lit `/sys/class/hwmon` (`coretemp`, `k10temp`, `nvme`…). Erreur à `+10 °C` au-dessus du seuil. |
 
 ---
@@ -180,6 +181,17 @@ location /api/flux {
     proxy_read_timeout 3600s;
 }
 ```
+
+
+---
+
+## Surveillance multi-nœuds (Mode Agent Push)
+
+Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même binaire et la même image Docker. L'agent établit uniquement des connexions sortantes vers `POST /api/agent/push` (aucun port entrant à ouvrir sur le nœud surveillé).
+
+1. Dans `/admin`, ajoute une sonde de type **Agent distant (Push)**, génère son `AGENT_SECRET` et clique sur **Enregistrer et appliquer**.
+2. Clique sur **Déployer** sur la ligne de la sonde pour copier le bloc **Docker Compose**, **Service `systemd`** (`amd64` / `arm64`) ou **Docker Run** pré-rempli.
+3. Si Loupe est protégé par le SSO Pangolin, ajoute une règle `allow` sur le chemin `/api/agent/push` (chaque agent s'authentifie par son jeton Bearer dédié).
 
 ---
 
