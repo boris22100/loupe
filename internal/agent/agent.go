@@ -350,7 +350,7 @@ func (c *collecteur) collecter(ctx context.Context) RapportAgent {
 		Hostname:      host,
 		OS:            runtime.GOOS,
 		Arch:          runtime.GOARCH,
-		Version:       "0.6.4",
+		Version:       "0.7.0",
 		DateUnix:      time.Now().Unix(),
 		UptimeSec:     c.uptimeSec(),
 		CPUPct:        c.cpuPct(),

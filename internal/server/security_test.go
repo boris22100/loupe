@@ -282,14 +282,25 @@ func TestHoteStatutDedieIsolation(t *testing.T) {
 		t.Fatalf("tentative contournement X-Forwarded-Host attendu 404, reçu %d", recSpoof.Code)
 	}
 
-	// 5. Proxy réécrivant Host interne tout en transmettant X-Forwarded-Host: statut.example.org
+	// 5a. Sans LOUPE_TRUST_PROXY, X-Forwarded-Host est ignoré (ne déclenche pas l'isolation sur un Host interne)
+	reqProxyNoTrust := httptest.NewRequest(http.MethodGet, "http://loupe:8080/sante", nil)
+	reqProxyNoTrust.Header.Set("X-Forwarded-Host", "statut.example.org")
+	recProxyNoTrust := httptest.NewRecorder()
+	h.ServeHTTP(recProxyNoTrust, reqProxyNoTrust)
+	if recProxyNoTrust.Code != http.StatusOK {
+		t.Fatalf("sans LOUPE_TRUST_PROXY /sante attendu 200, reçu %d", recProxyNoTrust.Code)
+	}
+
+	// 5b. Avec LOUPE_TRUST_PROXY=1, X-Forwarded-Host: statut.example.org bloque /admin en 404
+	t.Setenv("LOUPE_TRUST_PROXY", "1")
 	reqProxy := httptest.NewRequest(http.MethodGet, "http://loupe:8080/admin", nil)
 	reqProxy.Header.Set("X-Forwarded-Host", "statut.example.org")
 	recProxy := httptest.NewRecorder()
 	h.ServeHTTP(recProxy, reqProxy)
 	if recProxy.Code != http.StatusNotFound {
-		t.Fatalf("requête X-Forwarded-Host statut sur /admin attendu 404, reçu %d", recProxy.Code)
+		t.Fatalf("requête X-Forwarded-Host statut avec LOUPE_TRUST_PROXY=1 sur /admin attendu 404, reçu %d", recProxy.Code)
 	}
+	t.Setenv("LOUPE_TRUST_PROXY", "")
 
 	// 6. Hôte normal : "/" sert toujours le tableau de bord complet
 	reqNormal := httptest.NewRequest(http.MethodGet, "https://loupe.example.org/", nil)

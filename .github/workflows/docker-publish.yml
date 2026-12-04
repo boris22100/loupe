@@ -28,6 +28,11 @@ jobs:
       - name: Lancer la suite de tests Go
         run: CGO_ENABLED=0 go test -v -count=1 ./...
 
+      - name: Vérifier les vulnérabilités Go (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
   trivy-scan:
     name: Scan de vulnérabilités Trivy (bloquant HIGH/CRITICAL)
     needs: tests

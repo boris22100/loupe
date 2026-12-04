@@ -298,12 +298,14 @@ func ecrireAtomique(chemin string, contenu []byte) error {
 	dir := filepath.Dir(chemin)
 	tmp, err := os.CreateTemp(dir, ".loupe-*.yml.tmp")
 	if err != nil {
-		if writeErr := os.WriteFile(chemin, contenu, 0o644); writeErr != nil {
-			return fmt.Errorf("écriture %s impossible (vérifier montage sans :ro et droits UID 1000) : %w", chemin, writeErr)
-		}
-		return nil
+		return fmt.Errorf("création fichier temporaire dans %s impossible (vérifier montage sans :ro et droits UID 1000) : %w", dir, err)
 	}
 	tmpName := tmp.Name()
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("permissions 0600 temporaire : %w", err)
+	}
 	if _, err := tmp.Write(contenu); err != nil {
 		tmp.Close()
 		_ = os.Remove(tmpName)
@@ -313,8 +315,6 @@ func ecrireAtomique(chemin string, contenu []byte) error {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("fermeture temporaire : %w", err)
 	}
-	_ = os.Chmod(tmpName, 0o644)
-
 	if err := os.Rename(tmpName, chemin); err != nil {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("remplacement atomique %s : %w", chemin, err)

@@ -3,6 +3,15 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.0] - 2026-12-04
+
+### Sécurité
+* **Isolation `LOUPE_STATUT_HOST` (S1)** : `X-Forwarded-Host` n'est plus honoré par défaut ; ajout de `LOUPE_TRUST_PROXY=1` (opt-in) pour les déploiements derrière reverse proxy.
+* **Anti-brute-force & mémoire (S2)** : `ipClient()` n'honore `X-Forwarded-For` / `X-Real-IP` qu'avec `LOUPE_TRUST_PROXY=1` ; purge et plafond à `10 000` entrées sur `tentatives` et `sessions`.
+* **Permissions configuration (S3)** : `ecrireAtomique()` écrit désormais en `0600` et échoue explicitement au lieu d'un fallback non atomique silencieux.
+* **Stdlib Go 1.27.4 & CI `govulncheck` (S6)** : correction de `GO-2026-6859` et `GO-2026-6809`, ajout de `govulncheck ./...` bloquant dans GitHub Actions.
+* **Erreurs `/api/sonde`** : masquage des erreurs SQL brutes dans les réponses HTTP 500.
+
 ## [0.6.4] - 2026-12-04
 
 ### Sécurité
