@@ -59,6 +59,13 @@
   const elPubLatence = document.getElementById("pub-latence");
   const elPubTitre = document.getElementById("pub-cfg-titre");
   const elPubSousTitre = document.getElementById("pub-cfg-sous-titre");
+  const elPubBandeau = document.getElementById("pub-bandeau");
+  const elPubMaintOpt = document.getElementById("pub-maint-opt");
+  const elPubGroupesOpt = document.getElementById("pub-groupes-opt");
+  const elPubDispo = document.getElementById("pub-dispo");
+  const elPubHist = document.getElementById("pub-hist");
+  const elPubTheme = document.getElementById("pub-theme");
+  const elPubCompteurs = document.getElementById("pub-compteurs");
   const elPPublique = document.getElementById("p-publique");
 
   // Pangolin
@@ -246,10 +253,30 @@
       .join("");
   }
 
+  function estSondePubliqueEffectif(s) {
+    if (s.publique === true) return true;
+    if (s.publique === false) return false;
+    const t = String(s.type || "").toLowerCase();
+    if (t !== "http" && t !== "https" && t !== "pangolin") return false;
+    try {
+      const h = new URL(s.url || "").hostname.toLowerCase();
+      if (!h || h === "localhost" || !h.includes(".") || h.endsWith(".local") || h.endsWith(".arpa") || h.endsWith(".internal")) return false;
+      if (/^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+
   function renderStatutPublic() {
     const sp = cfg.statut_public || {};
     elPubActif.checked = sp.actif !== false;
     elPubLatence.checked = Boolean(sp.afficher_latence);
+    elPubBandeau.checked = sp.afficher_bandeau_global !== false;
+    elPubMaintOpt.checked = sp.afficher_maintenance !== false;
+    elPubGroupesOpt.checked = sp.afficher_groupes !== false;
+    elPubDispo.checked = sp.afficher_disponibilite !== false;
+    elPubHist.checked = sp.afficher_historique !== false;
+    elPubTheme.checked = sp.afficher_selecteur_theme !== false;
+    elPubCompteurs.checked = sp.afficher_compteurs !== false;
     elPubTitre.value = sp.titre || "Statut des services";
     elPubSousTitre.value = sp.sous_titre || "Disponibilité en temps réel";
   }
@@ -324,11 +351,18 @@
     setDirty(true);
   });
 
-  [elPubActif, elPubLatence, elPubTitre, elPubSousTitre].forEach((el) => {
+  [elPubActif, elPubLatence, elPubBandeau, elPubMaintOpt, elPubGroupesOpt, elPubDispo, elPubHist, elPubTheme, elPubCompteurs, elPubTitre, elPubSousTitre].forEach((el) => {
     el.addEventListener("input", () => {
       cfg.statut_public = {
         actif: elPubActif.checked,
         afficher_latence: elPubLatence.checked,
+        afficher_bandeau_global: elPubBandeau.checked,
+        afficher_maintenance: elPubMaintOpt.checked,
+        afficher_groupes: elPubGroupesOpt.checked,
+        afficher_disponibilite: elPubDispo.checked,
+        afficher_historique: elPubHist.checked,
+        afficher_selecteur_theme: elPubTheme.checked,
+        afficher_compteurs: elPubCompteurs.checked,
         titre: elPubTitre.value.trim(),
         sous_titre: elPubSousTitre.value.trim(),
       };
@@ -398,7 +432,7 @@
                   <div class="admin-probe-item" data-probe-item="${gi}-${si}">
                     <div class="admin-probe-row">
                       <div class="admin-probe-info">
-                        <span class="type-tag">${esc(s.type)}</span>${s.publique === true ? '<span class="pub-tag">PUBLIC</span>' : ""}
+                        <span class="type-tag">${esc(s.type)}</span><button type="button" class="pub-toggle ${estSondePubliqueEffectif(s) ? "on" : ""}" data-act="toggle-pub" data-gi="${gi}" data-si="${si}" title="Basculer l'affichage sur /statut">${estSondePubliqueEffectif(s) ? "Public" : "Privé"}</button>
                         <strong>${esc(s.nom)}</strong>
                         <span class="admin-probe-sub" title="${esc(resumeSonde(s))}">${esc(resumeSonde(s))}</span>
                       </div>
@@ -422,6 +456,7 @@
             <div class="admin-group-head">
               <input class="group-name-input" type="text" value="${esc(g.nom)}" data-group-name="${gi}">
               <div class="save-actions">
+                <button type="button" class="btn-small" data-act="toggle-group-pub" data-gi="${gi}" title="Afficher ou masquer toutes les sondes de ce groupe sur /statut">${sondes.length > 0 && sondes.every(estSondePubliqueEffectif) ? "Masquer /statut" : "Tout sur /statut"}</button>
                 <button type="button" class="btn-small" data-act="add-probe" data-gi="${gi}">+ Ajouter une sonde</button>
                 <button type="button" class="btn-small" data-act="up-group" data-gi="${gi}" ${gi === 0 ? "disabled" : ""}>↑</button>
                 <button type="button" class="btn-small" data-act="down-group" data-gi="${gi}" ${gi === groupes.length - 1 ? "disabled" : ""}>↓</button>
@@ -1201,7 +1236,18 @@
       return;
     }
 
-    if (act === "add-probe") {
+    if (act === "toggle-pub") {
+      const s = cfg.groupes[gi].sondes[si];
+      s.publique = !estSondePubliqueEffectif(s);
+      renderGroups();
+      setDirty(true);
+    } else if (act === "toggle-group-pub") {
+      const sondes = cfg.groupes[gi].sondes || [];
+      const toutPublic = sondes.length > 0 && sondes.every(estSondePubliqueEffectif);
+      sondes.forEach((s) => { s.publique = !toutPublic; });
+      renderGroups();
+      setDirty(true);
+    } else if (act === "add-probe") {
       ouvrirModalSonde(gi, -1);
     } else if (act === "edit-probe") {
       ouvrirModalSonde(gi, si);

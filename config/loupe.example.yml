@@ -10,6 +10,13 @@ statut_public:
   titre: "Statut des services"
   sous_titre: "Disponibilité en temps réel"
   afficher_latence: false
+  afficher_disponibilite: true
+  afficher_historique: true
+  afficher_bandeau_global: true
+  afficher_maintenance: true
+  afficher_groupes: true
+  afficher_selecteur_theme: true
+  afficher_compteurs: true
 
 maintenance:
   active: false

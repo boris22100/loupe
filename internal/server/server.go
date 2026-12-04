@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -71,6 +72,82 @@ func ecrireJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+
+func normaliserHote(raw string) string {
+	h := strings.TrimSpace(strings.ToLower(raw))
+	if idx := strings.Index(h, ","); idx >= 0 {
+		h = strings.TrimSpace(h[:idx])
+	}
+	if h == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		return host
+	}
+	return strings.Trim(h, "[]")
+}
+
+func chargerHotesStatut() map[string]struct{} {
+	res := make(map[string]struct{})
+	raw := strings.TrimSpace(os.Getenv("LOUPE_STATUT_HOST"))
+	if raw == "" {
+		return res
+	}
+	for _, part := range strings.Split(raw, ",") {
+		if h := normaliserHote(part); h != "" {
+			res[h] = struct{}{}
+		}
+	}
+	return res
+}
+
+func estRequeteHoteStatut(r *http.Request, hotes map[string]struct{}) bool {
+	if len(hotes) == 0 {
+		return false
+	}
+	if _, ok := hotes[normaliserHote(r.Host)]; ok {
+		return true
+	}
+	if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
+		if _, ok := hotes[normaliserHote(xfh)]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func avecIsolationHoteStatut(hotes map[string]struct{}, serveStatut http.HandlerFunc, next http.Handler) http.Handler {
+	if len(hotes) == 0 {
+		return next
+	}
+	autorises := map[string]bool{
+		"/statut":          true,
+		"/statut/":         true,
+		"/api/statut":      true,
+		"/api/statut/flux": true,
+		"/style.css":       true,
+		"/statut.js":       true,
+		"/favicon.svg":     true,
+		"/logo.svg":        true,
+		"/sante":           true,
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !estRequeteHoteStatut(r, hotes) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == "/" {
+			serveStatut(w, r)
+			return
+		}
+		if !autorises[r.URL.Path] {
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func avecEntetesSecurite(next http.Handler) http.Handler {
@@ -476,5 +553,9 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	mux.HandleFunc("/admin/", serveAdminHTML)
 
 	mux.Handle("/", http.FileServer(http.FS(frontend.Fichiers)))
-	return avecEntetesSecurite(mux)
+	statutHosts := chargerHotesStatut()
+	if len(statutHosts) > 0 {
+		log.Printf("Domaine(s) dédié(s) page publique (/statut) : %s", strings.TrimSpace(os.Getenv("LOUPE_STATUT_HOST")))
+	}
+	return avecEntetesSecurite(avecIsolationHoteStatut(statutHosts, serveStatutHTML, mux))
 }

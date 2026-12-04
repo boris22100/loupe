@@ -233,3 +233,69 @@ func TestIsolationDonneesPageStatutPublique(t *testing.T) {
 		t.Fatal("la page publique /statut ne doit contenir aucune référence à /admin")
 	}
 }
+
+func TestHoteStatutDedieIsolation(t *testing.T) {
+	t.Setenv("LOUPE_STATUT_HOST", "statut.example.org")
+	h, _ := creerServeurTest(t)
+
+	// 1. Racine "/" sur le domaine public sert statut.html (sans /admin) avec en-têtes sécurité
+	reqRoot := httptest.NewRequest(http.MethodGet, "https://statut.example.org/", nil)
+	recRoot := httptest.NewRecorder()
+	h.ServeHTTP(recRoot, reqRoot)
+	if recRoot.Code != http.StatusOK {
+		t.Fatalf("GET / sur LOUPE_STATUT_HOST attendu 200, reçu %d", recRoot.Code)
+	}
+	if strings.Contains(recRoot.Body.String(), "/admin") || !strings.Contains(recRoot.Body.String(), "/statut.js") {
+		t.Fatal("GET / sur LOUPE_STATUT_HOST doit servir la page publique /statut uniquement")
+	}
+	if recRoot.Header().Get("X-Frame-Options") != "DENY" {
+		t.Fatal("en-têtes de sécurité absents sur LOUPE_STATUT_HOST")
+	}
+
+	// 2. Routes publiques autorisées
+	for _, okPath := range []string{"/statut", "/api/statut", "/style.css", "/statut.js", "/favicon.svg", "/logo.svg", "/sante"} {
+		req := httptest.NewRequest(http.MethodGet, "https://statut.example.org"+okPath, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s sur LOUPE_STATUT_HOST : code %d, attendu 200", okPath, rec.Code)
+		}
+	}
+
+	// 3. Toutes les routes internes / admin renvoient 404 sur le domaine public
+	bloques := []string{"/admin", "/admin/", "/api/etat", "/api/flux", "/api/sonde", "/api/auth/moi", "/api/admin/config", "/app.js", "/admin.js", "/index.html", "/admin.html"}
+	for _, path := range bloques {
+		req := httptest.NewRequest(http.MethodGet, "https://statut.example.org"+path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s sur LOUPE_STATUT_HOST : code %d, attendu 404", path, rec.Code)
+		}
+	}
+
+	// 4. Anti-contournement : un client ne peut pas contourner via X-Forwarded-Host
+	reqSpoof := httptest.NewRequest(http.MethodGet, "https://statut.example.org/admin", nil)
+	reqSpoof.Header.Set("X-Forwarded-Host", "loupe.example.org")
+	recSpoof := httptest.NewRecorder()
+	h.ServeHTTP(recSpoof, reqSpoof)
+	if recSpoof.Code != http.StatusNotFound {
+		t.Fatalf("tentative contournement X-Forwarded-Host attendu 404, reçu %d", recSpoof.Code)
+	}
+
+	// 5. Proxy réécrivant Host interne tout en transmettant X-Forwarded-Host: statut.example.org
+	reqProxy := httptest.NewRequest(http.MethodGet, "http://loupe:8080/admin", nil)
+	reqProxy.Header.Set("X-Forwarded-Host", "statut.example.org")
+	recProxy := httptest.NewRecorder()
+	h.ServeHTTP(recProxy, reqProxy)
+	if recProxy.Code != http.StatusNotFound {
+		t.Fatalf("requête X-Forwarded-Host statut sur /admin attendu 404, reçu %d", recProxy.Code)
+	}
+
+	// 6. Hôte normal : "/" sert toujours le tableau de bord complet
+	reqNormal := httptest.NewRequest(http.MethodGet, "https://loupe.example.org/", nil)
+	recNormal := httptest.NewRecorder()
+	h.ServeHTTP(recNormal, reqNormal)
+	if recNormal.Code != http.StatusOK || !strings.Contains(recNormal.Body.String(), "/app.js") {
+		t.Fatalf("hôte normal / doit servir le tableau de bord complet (code %d)", recNormal.Code)
+	}
+}

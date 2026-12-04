@@ -114,6 +114,7 @@ docker exec pangolin pangctl export-blueprints > blueprints.yaml
 | `LOUPE_CONFIG` | `config/loupe.yml` | Non | Chemin du fichier YAML de configuration dans le conteneur. |
 | `LOUPE_DB` | `data/loupe.db` | Non | Chemin de la base SQLite. |
 | `LOUPE_ADDR` | `:8080` | Non | Adresse et port d'écoute HTTP du conteneur. |
+| `LOUPE_STATUT_HOST` | *(vide)* | Non | Domaine(s) dédié(s) (séparés par virgule) servant `/statut` directement sur `/` et renvoyant `404` sur `/admin` et toutes les API internes. |
 
 ### Secrets injectés dans `config/loupe.yml`
 
@@ -185,6 +186,7 @@ location /api/flux {
 ## Page de statut publique (`/statut`) & Maintenance
 
 * **Page publique en lecture seule (`/statut`) :** n'affiche aucun lien vers `/admin` et filtre automatiquement toutes les cibles internes (`cible_interne`, IP privées, sondes système/température/Docker). Seules les sondes web publiques sont exposées par défaut, avec possibilité de forcer l'affichage ou le masquage sonde par sonde dans `/admin`.
+* **Domaine public dédié (`LOUPE_STATUT_HOST`) :** définis `LOUPE_STATUT_HOST=statut.example.org` dans `.env` et pointe ce domaine vers `loupe:8080` dans Pangolin (sans SSO) : Loupe sert automatiquement la page publique sur `/` et bloque côté serveur `/admin`, `/api/etat`, `/api/flux` et `/api/sonde` en `404`.
 * **Exposition sélective derrière Pangolin :** sur un domaine public dédié (ex. `statut.example.org`), autorise uniquement les chemins `/statut`, `/api/statut`, `/api/statut/flux`, `/style.css`, `/statut.js`, `/favicon.svg` et `/logo.svg` tout en laissant `/` et `/admin` protégés par SSO.
 * **Fenêtres de maintenance :** activables en un clic dans `/admin` (manuel ou minuté) ou planifiées de façon récurrente (`maintenance.fenetres` dans `config/loupe.yml`). Pendant une maintenance, les sondes continuent d'être relevées mais les alertes sont automatiquement mises en silence.
 

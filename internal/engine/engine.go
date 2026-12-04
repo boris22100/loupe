@@ -58,8 +58,8 @@ type SondePublique struct {
 	Nom              string   `json:"nom"`
 	Statut           string   `json:"statut"` // ok, degrade, erreur, maintenance
 	LatenceMs        *int64   `json:"latence_ms,omitempty"`
-	DisponibilitePct float64  `json:"disponibilite_pct"`
-	Historique       []string `json:"historique"`
+	DisponibilitePct *float64 `json:"disponibilite_pct,omitempty"`
+	Historique       []string `json:"historique,omitempty"`
 }
 
 type GroupePublic struct {
@@ -72,12 +72,13 @@ type GroupePublic struct {
 }
 
 type EtatPublic struct {
-	Titre           string                   `json:"titre"`
-	SousTitre       string                   `json:"sous_titre"`
-	Theme           string                   `json:"theme"`
-	StatutGlobal    string                   `json:"statut_global"` // ok, degrade, erreur, maintenance, vide
-	Maintenance     config.StatutMaintenance `json:"maintenance"`
-	TotalOk         int                      `json:"total_ok"`
+	Titre           string                     `json:"titre"`
+	SousTitre       string                     `json:"sous_titre"`
+	Theme           string                     `json:"theme"`
+	StatutGlobal    string                     `json:"statut_global"` // ok, degrade, erreur, maintenance, vide
+	Maintenance     config.StatutMaintenance   `json:"maintenance"`
+	Options         config.OptionsStatutPublic `json:"options"`
+	TotalOk         int                        `json:"total_ok"`
 	TotalDegrade    int                      `json:"total_degrade"`
 	TotalErreur     int                      `json:"total_erreur"`
 	DernierBalayage int64                    `json:"dernier_balayage_unix"`
@@ -143,6 +144,7 @@ func (m *Moteur) EtatPublic() EtatPublic {
 	cfg := m.configActuelle()
 	etat := m.Etat()
 	now := time.Now()
+	opts := cfg.StatutPublic.Options()
 	maintGlobale := cfg.Maintenance.Evaluer(now, cfg.General.Fuseau, "")
 
 	groupes := make([]GroupePublic, 0, len(etat.Groupes))
@@ -191,17 +193,24 @@ func (m *Moteur) EtatPublic() EtatPublic {
 			}
 
 			var latPtr *int64
-			if cfg.StatutPublic.AfficherLatence {
+			if opts.AfficherLatence {
 				v := s.LatenceMs
 				latPtr = &v
 			}
-
-			histCopie := append([]string(nil), s.Historique...)
+			var dispoPtr *float64
+			if opts.AfficherDisponibilite {
+				v := dispo
+				dispoPtr = &v
+			}
+			var histCopie []string
+			if opts.AfficherHistorique {
+				histCopie = append([]string(nil), s.Historique...)
+			}
 			sondesPub = append(sondesPub, SondePublique{
 				Nom:              s.Nom,
 				Statut:           st,
 				LatenceMs:        latPtr,
-				DisponibilitePct: dispo,
+				DisponibilitePct: dispoPtr,
 				Historique:       histCopie,
 			})
 		}
@@ -242,12 +251,18 @@ func (m *Moteur) EtatPublic() EtatPublic {
 		stGlobal = "degrade"
 	}
 
+	maintPub := maintGlobale
+	if !opts.AfficherMaintenance {
+		maintPub = config.StatutMaintenance{}
+	}
+
 	return EtatPublic{
 		Titre:           cfg.StatutPublic.Titre,
 		SousTitre:       cfg.StatutPublic.SousTitre,
 		Theme:           cfg.General.Theme,
 		StatutGlobal:    stGlobal,
-		Maintenance:     maintGlobale,
+		Maintenance:     maintPub,
+		Options:         opts,
 		TotalOk:         totalOk,
 		TotalDegrade:    totalDegrade,
 		TotalErreur:     totalErreur,

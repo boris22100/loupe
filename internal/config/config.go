@@ -30,11 +30,29 @@ type General struct {
 	Theme      string `yaml:"theme,omitempty" json:"theme"`
 }
 
+type OptionsStatutPublic struct {
+	AfficherLatence        bool `json:"afficher_latence"`
+	AfficherDisponibilite  bool `json:"afficher_disponibilite"`
+	AfficherHistorique     bool `json:"afficher_historique"`
+	AfficherBandeauGlobal  bool `json:"afficher_bandeau_global"`
+	AfficherMaintenance    bool `json:"afficher_maintenance"`
+	AfficherGroupes        bool `json:"afficher_groupes"`
+	AfficherSelecteurTheme bool `json:"afficher_selecteur_theme"`
+	AfficherCompteurs      bool `json:"afficher_compteurs"`
+}
+
 type StatutPublic struct {
-	Actif           *bool  `yaml:"actif,omitempty" json:"actif"`
-	Titre           string `yaml:"titre,omitempty" json:"titre"`
-	SousTitre       string `yaml:"sous_titre,omitempty" json:"sous_titre"`
-	AfficherLatence bool   `yaml:"afficher_latence,omitempty" json:"afficher_latence"`
+	Actif                  *bool  `yaml:"actif,omitempty" json:"actif"`
+	Titre                  string `yaml:"titre,omitempty" json:"titre"`
+	SousTitre              string `yaml:"sous_titre,omitempty" json:"sous_titre"`
+	AfficherLatence        bool   `yaml:"afficher_latence,omitempty" json:"afficher_latence"`
+	AfficherDisponibilite  *bool  `yaml:"afficher_disponibilite,omitempty" json:"afficher_disponibilite"`
+	AfficherHistorique     *bool  `yaml:"afficher_historique,omitempty" json:"afficher_historique"`
+	AfficherBandeauGlobal  *bool  `yaml:"afficher_bandeau_global,omitempty" json:"afficher_bandeau_global"`
+	AfficherMaintenance    *bool  `yaml:"afficher_maintenance,omitempty" json:"afficher_maintenance"`
+	AfficherGroupes        *bool  `yaml:"afficher_groupes,omitempty" json:"afficher_groupes"`
+	AfficherSelecteurTheme *bool  `yaml:"afficher_selecteur_theme,omitempty" json:"afficher_selecteur_theme"`
+	AfficherCompteurs      *bool  `yaml:"afficher_compteurs,omitempty" json:"afficher_compteurs"`
 }
 
 type Maintenance struct {
@@ -46,11 +64,11 @@ type Maintenance struct {
 
 type FenetreMaintenance struct {
 	Nom     string   `yaml:"nom" json:"nom"`
-	Jours   []string `yaml:"jours,omitempty" json:"jours,omitempty"` // lun, mar, mer, jeu, ven, sam, dim (vide = tous)
-	Debut   string   `yaml:"debut" json:"debut"`                     // HH:MM
-	Fin     string   `yaml:"fin" json:"fin"`                         // HH:MM
+	Jours   []string `yaml:"jours,omitempty" json:"jours,omitempty"`
+	Debut   string   `yaml:"debut" json:"debut"`
+	Fin     string   `yaml:"fin" json:"fin"`
 	Actif   bool     `yaml:"actif" json:"actif"`
-	Groupes []string `yaml:"groupes,omitempty" json:"groupes,omitempty"` // vide = global
+	Groupes []string `yaml:"groupes,omitempty" json:"groupes,omitempty"`
 }
 
 type Alertes struct {
@@ -60,7 +78,7 @@ type Alertes struct {
 
 type CanalAlerte struct {
 	Nom  string `yaml:"nom" json:"nom"`
-	Type string `yaml:"type" json:"type"` // webhook, mattermost, discord, ntfy
+	Type string `yaml:"type" json:"type"`
 	URL  string `yaml:"url" json:"url"`
 }
 
@@ -72,7 +90,7 @@ type Groupe struct {
 type Sonde struct {
 	ID            string   `yaml:"-" json:"id,omitempty"`
 	Nom           string   `yaml:"nom" json:"nom"`
-	Type          string   `yaml:"type" json:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls, systeme, temperature, pangolin
+	Type          string   `yaml:"type" json:"type"`
 	Publique      *bool    `yaml:"publique,omitempty" json:"publique,omitempty"`
 	Cible         string   `yaml:"cible,omitempty" json:"cible,omitempty"`
 	URL           string   `yaml:"url,omitempty" json:"url,omitempty"`
@@ -119,11 +137,28 @@ func normaliserTheme(t string) string {
 
 func boolPtr(v bool) *bool { return &v }
 
-func (sp StatutPublic) EstActif() bool {
-	if sp.Actif == nil {
-		return true
+func boolVal(b *bool, defaut bool) bool {
+	if b == nil {
+		return defaut
 	}
-	return *sp.Actif
+	return *b
+}
+
+func (sp StatutPublic) EstActif() bool {
+	return boolVal(sp.Actif, true)
+}
+
+func (sp StatutPublic) Options() OptionsStatutPublic {
+	return OptionsStatutPublic{
+		AfficherLatence:        sp.AfficherLatence,
+		AfficherDisponibilite:  boolVal(sp.AfficherDisponibilite, true),
+		AfficherHistorique:     boolVal(sp.AfficherHistorique, true),
+		AfficherBandeauGlobal:  boolVal(sp.AfficherBandeauGlobal, true),
+		AfficherMaintenance:    boolVal(sp.AfficherMaintenance, true),
+		AfficherGroupes:        boolVal(sp.AfficherGroupes, true),
+		AfficherSelecteurTheme: boolVal(sp.AfficherSelecteurTheme, true),
+		AfficherCompteurs:      boolVal(sp.AfficherCompteurs, true),
+	}
 }
 
 func estHotePrive(host string) bool {
@@ -140,8 +175,6 @@ func estHotePrive(host string) bool {
 	return false
 }
 
-// EstSondePublique détermine si une sonde peut être affichée sur /statut.
-// Par défaut (Publique == nil), seules les sondes http/pangolin pointant vers un domaine public sont visibles.
 func EstSondePublique(s Sonde) bool {
 	if s.Publique != nil {
 		return *s.Publique
@@ -178,6 +211,27 @@ func finaliser(cfg *Config) {
 
 	if cfg.StatutPublic.Actif == nil {
 		cfg.StatutPublic.Actif = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherDisponibilite == nil {
+		cfg.StatutPublic.AfficherDisponibilite = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherHistorique == nil {
+		cfg.StatutPublic.AfficherHistorique = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherBandeauGlobal == nil {
+		cfg.StatutPublic.AfficherBandeauGlobal = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherMaintenance == nil {
+		cfg.StatutPublic.AfficherMaintenance = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherGroupes == nil {
+		cfg.StatutPublic.AfficherGroupes = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherSelecteurTheme == nil {
+		cfg.StatutPublic.AfficherSelecteurTheme = boolPtr(true)
+	}
+	if cfg.StatutPublic.AfficherCompteurs == nil {
+		cfg.StatutPublic.AfficherCompteurs = boolPtr(true)
 	}
 	if strings.TrimSpace(cfg.StatutPublic.Titre) == "" {
 		cfg.StatutPublic.Titre = "Statut des services"
