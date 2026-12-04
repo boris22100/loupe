@@ -1,6 +1,7 @@
 package server
 
 import (
+	"[github.com/boris22100/loupe/internal/version](https://github.com/boris22100/loupe/internal/version)"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -406,6 +407,22 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	})
 
 	// --- API Administration protégée ---
+	mux.HandleFunc("/api/admin/agents", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		agents := agent.RegistreGlobal.Lister()
+		ecrireJSON(w, http.StatusOK, map[string]any{
+			"version_serveur": version.Version,
+			"agents":          agents,
+		})
+	})
+
 	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
