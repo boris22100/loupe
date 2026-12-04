@@ -97,6 +97,8 @@ const elModalTitle = document.getElementById("probe-modal-title");
 const elModalClose = document.getElementById("probe-modal-close");
 const elModalCancel = document.getElementById("probe-modal-cancel");
 const elBtnModalTest = document.getElementById("btn-modal-test");
+const elBtnQuickAgent = document.getElementById("btn-quick-agent");
+const elBtnModalSaveDeploy = document.getElementById("btn-modal-save-deploy");
 const elModalTestResult = document.getElementById("probe-test-result");
 const elProbeForm = document.getElementById("probe-form");
 const elPNom = document.getElementById("p-nom");
@@ -826,6 +828,7 @@ elPNom.value = existante.nom || "";
 elPType.value = existante.type || "http";
 elPPublique.value = existante.publique === true ? "true" : existante.publique === false ? "false" : "auto";
 renderProbeFields(elPType.value, existante);
+elBtnModalSaveDeploy.classList.toggle("hidden", elPType.value !== "agent");
 elModalTestResult.className = "test-result hidden";
 elModalTestResult.innerHTML = "";
 elModalBackdrop.classList.remove("hidden");
@@ -839,8 +842,47 @@ elModalBackdrop.setAttribute("aria-hidden", "true");
 }
 elPType.addEventListener("change", () => {
 renderProbeFields(elPType.value, {});
+elBtnModalSaveDeploy.classList.toggle("hidden", elPType.value !== "agent");
 elModalTestResult.className = "test-result hidden";
 });
+
+function slugAgent(s) {
+return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+elPNom.addEventListener("input", () => {
+if (elPType.value !== "agent") return;
+const inp = elPDynamic.querySelector('input[name="agent_id"]');
+if (inp && !inp.dataset.manual) inp.value = slugAgent(elPNom.value);
+});
+elPDynamic.addEventListener("input", (e) => {
+if (e.target && e.target.name === "agent_id") e.target.dataset.manual = "1";
+});
+if (elBtnQuickAgent) {
+elBtnQuickAgent.addEventListener("click", () => {
+if (!cfg.groupes || cfg.groupes.length === 0) cfg.groupes = [{ nom: "INFRASTRUCTURE", sondes: [] }];
+let gi = cfg.groupes.findIndex((g) => /infra|noeud|serveur/i.test(g.nom));
+if (gi < 0) gi = 0;
+ouvrirModalSonde(gi, -1);
+elPType.value = "agent";
+renderProbeFields("agent", {});
+elBtnModalSaveDeploy.classList.remove("hidden");
+elPNom.placeholder = "Ex: NAS Boris ou pidns";
+elPNom.focus();
+});
+}
+elBtnModalSaveDeploy.addEventListener("click", async () => {
+if (!editCtx || !elProbeForm.reportValidity()) return;
+const sonde = construireSondeDepuisForm();
+const grp = cfg.groupes[editCtx.gi];
+if (editCtx.si >= 0) grp.sondes[editCtx.si] = sonde;
+else grp.sondes.push(sonde);
+fermerModalSonde();
+renderGroups();
+setDirty(true);
+const ok = await sauvegarderConfig();
+if (ok) ouvrirModalAgent(sonde);
+});
+
 elBtnModalTest.addEventListener("click", async () => {
 if (!elProbeForm.reportValidity()) return;
 const sonde = construireSondeDepuisForm();
@@ -1364,7 +1406,7 @@ setDirty(false);
 setFeedback("");
 }
 elBtnReload.addEventListener("click", chargerConfig);
-elBtnSave.addEventListener("click", async () => {
+async function sauvegarderConfig() {
 elBtnSave.disabled = true;
 setFeedback("Enregistrement…");
 try {
@@ -1374,22 +1416,19 @@ headers: { "Content-Type": "application/json" },
 body: JSON.stringify(cfg),
 });
 const data = await resp.json();
-if (resp.status === 401) {
-afficherLogin();
-return;
-}
-if (!resp.ok) {
-setFeedback(data.erreur || "Échec de l'enregistrement", true);
-return;
-}
+if (resp.status === 401) { afficherLogin(); return false; }
+if (!resp.ok) { setFeedback(data.erreur || "Échec de l'enregistrement", true); return false; }
 setDirty(false);
 setFeedback("Enregistré et rechargé à chaud.", false);
+return true;
 } catch (err) {
 setFeedback(`Erreur réseau : ${err.message}`, true);
+return false;
 } finally {
 elBtnSave.disabled = false;
 }
-});
+}
+elBtnSave.addEventListener("click", sauvegarderConfig);
 function afficherDisabled() {
 elViewDisabled.classList.remove("hidden");
 elViewLogin.classList.add("hidden");
