@@ -13,22 +13,7 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="2"/>
-          <path d="M41.5 15 H49" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/>
-          <circle cx="51.5" cy="15" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/>
-          <path d="M46 22 H53" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/>
-          <circle cx="55.5" cy="22" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/>
-          <path d="M14.5 39 H10" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/>
-          <circle cx="7.5" cy="39" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/>
-          <line x1="40.5" y1="39.5" x2="53.5" y2="52.5" stroke="var(--accent)" stroke-width="5.4" stroke-linecap="round"/>
-          <line x1="43.5" y1="42.5" x2="51" y2="50" stroke="var(--surface-alt)" stroke-width="1.5" stroke-linecap="round"/>
-          <circle cx="28" cy="27" r="17" fill="var(--bg)" stroke="var(--accent)" stroke-width="3.6"/>
-          <path d="M18 19 A13 13 0 0 1 28 14" fill="none" stroke="var(--text)" stroke-opacity="0.28" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M20 28 H23.5 L26.5 19.5 L30.5 34.5 L33.5 26 H36.5" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="18" cy="28" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/>
-          <circle cx="38.5" cy="26" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/>
-        </svg>
+        <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="2"/><path d="M41.5 15 H49" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="51.5" cy="15" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><path d="M46 22 H53" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="55.5" cy="22" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><path d="M14.5 39 H10" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="7.5" cy="39" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><line x1="40.5" y1="39.5" x2="53.5" y2="52.5" stroke="var(--accent)" stroke-width="5.4" stroke-linecap="round"/><line x1="43.5" y1="42.5" x2="51" y2="50" stroke="var(--surface-alt)" stroke-width="1.5" stroke-linecap="round"/><circle cx="28" cy="27" r="17" fill="var(--bg)" stroke="var(--accent)" stroke-width="3.6"/><path d="M18 19 A13 13 0 0 1 28 14" fill="none" stroke="var(--text)" stroke-opacity="0.28" stroke-width="1.8" stroke-linecap="round"/><path d="M20 28 H23.5 L26.5 19.5 L30.5 34.5 L33.5 26 H36.5" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="28" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/><circle cx="38.5" cy="26" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/></svg>
         <div class="brand-text">
           <div class="brand-title">
           <span class="dot dot-ok"></span>
@@ -181,20 +166,26 @@
       <!-- Page de statut publique (/statut) -->
       <section class="admin-card">
         <div class="admin-card-head">
-          <h2>Page de statut publique (<code>/statut</code>)</h2>
+          <div>
+            <h2>Page de statut publique (<code>/statut</code>)</h2>
+            <p class="hint-text" style="margin:4px 0 0;">Choisis les éléments visibles sur <code>/statut</code> et bascule chaque sonde en Public/Privé dans la liste ci-dessous.</p>
+          </div>
           <a href="/statut" target="_blank" rel="noopener" class="btn-small">Ouvrir /statut ↗</a>
         </div>
-        <div class="form-grid-4">
-          <label class="check-field"><input id="pub-actif" type="checkbox" checked> Activer /statut</label>
-          <label class="check-field"><input id="pub-latence" type="checkbox"> Afficher la latence publique</label>
-          <label class="field">
-            <span>Titre public</span>
-            <input id="pub-cfg-titre" type="text" placeholder="Statut des services">
-          </label>
-          <label class="field">
-            <span>Sous-titre public</span>
-            <input id="pub-cfg-sous-titre" type="text" placeholder="Disponibilité en temps réel">
-          </label>
+        <div class="form-grid-2">
+          <label class="field"><span>Titre public</span><input id="pub-cfg-titre" type="text" placeholder="Statut des services"></label>
+          <label class="field"><span>Sous-titre public</span><input id="pub-cfg-sous-titre" type="text" placeholder="Disponibilité en temps réel"></label>
+        </div>
+        <div class="pub-opts-grid">
+          <label class="check-field"><input id="pub-actif" type="checkbox" checked> Activer la page /statut</label>
+          <label class="check-field"><input id="pub-bandeau" type="checkbox" checked> Bandeau d'état global</label>
+          <label class="check-field"><input id="pub-maint-opt" type="checkbox" checked> Bandeau maintenance</label>
+          <label class="check-field"><input id="pub-groupes-opt" type="checkbox" checked> Sections par groupes</label>
+          <label class="check-field"><input id="pub-dispo" type="checkbox" checked> Disponibilité (%)</label>
+          <label class="check-field"><input id="pub-hist" type="checkbox" checked> Barres d'historique</label>
+          <label class="check-field"><input id="pub-latence" type="checkbox"> Latence (ms)</label>
+          <label class="check-field"><input id="pub-theme" type="checkbox" checked> Sélecteur de thème</label>
+          <label class="check-field"><input id="pub-compteurs" type="checkbox" checked> Compteurs &amp; maj</label>
         </div>
       </section>
 
@@ -326,7 +317,7 @@
     </main>
 
     <footer class="footer">
-      <span>Loupe v0.5.0 · Administration</span>
+      <span>Loupe v0.5.1 · Administration</span>
       <span id="admin-user-label">—</span>
     </footer>
   </div>

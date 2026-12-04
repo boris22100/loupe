@@ -3,6 +3,14 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.5.1] - 2026-12-04
+
+### Ajouté
+* **Domaine dédié page publique (`LOUPE_STATUT_HOST`)** : sert directement la page `/statut` à la racine `/` pour le(s) domaine(s) configuré(s) et renvoie strictement `404` sur `/admin`, `/api/etat`, `/api/flux`, `/api/sonde` et les scripts internes, avec protection anti-contournement `X-Forwarded-Host`.
+* **Personnalisation complète de `/statut`** : activation/désactivation dans `/admin` de chaque bloc affiché (bandeau global, maintenance, sections par groupe ou liste plate, disponibilité %, barres d'historique, latence ms, sélecteur de thème et compteurs).
+* **Bascule rapide Public / Privé** : bouton en un clic par sonde et **Tout sur /statut / Masquer /statut** par groupe dans `/admin`.
+* **Test unitaire d'isolation domaine dédié** (`TestHoteStatutDedieIsolation`).
+
 ## [0.5.0] - 2026-12-04
 
 ### Ajouté
