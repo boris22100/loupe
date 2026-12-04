@@ -412,7 +412,7 @@ func Demarrer(ctx context.Context) error {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+secret)
 		req.Header.Set("X-Agent-Id", agentID)
-		req.Header.Set("User-Agent", "Loupe-Agent/0.6.0")
+		req.Header.Set("User-Agent", "Loupe-Agent/" + version.Version)
 
 		resp, err := client.Do(req)
 		if err != nil {
@@ -425,7 +425,7 @@ func Demarrer(ctx context.Context) error {
 		}
 	}
 
-	log.Printf("Loupe Agent v0.6.0 démarré (id=%s, cible=%s, intervalle=%s)", agentID, pushURL, intervalle)
+	log.Printf("Loupe Agent v%s démarré (id=%s, cible=%s, intervalle=%s)", version.Version, agentID, pushURL, intervalle)
 	envoyer()
 
 	ticker := time.NewTicker(intervalle)
