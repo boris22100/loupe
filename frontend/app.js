@@ -27,7 +27,7 @@ function rendreBarres(historique) {
 
   const uptime = formaterDuree(maintenant - dernierEtat.demarrage_unix);
   document.getElementById("pied").textContent =
-    `En veille depuis ${uptime} · dernier balayage en ${dernierEtat.duree_balayage_ms} ms · Loupe v0.2.2`;
+    `En veille depuis ${uptime} · dernier balayage en ${dernierEtat.duree_balayage_ms} ms · Loupe v0.2.3`;
 }
 
 function rendre(etat) {

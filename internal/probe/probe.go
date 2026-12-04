@@ -45,6 +45,8 @@ func Executer(ctx context.Context, s config.Sonde) Resultat {
 		return checkTLS(ctx, s)
 	case "systeme", "hote":
 		return checkSysteme(ctx, s)
+	case "temperature", "temperatures", "materiel":
+		return checkTemperature(ctx, s)
 	default:
 		return Resultat{
 			Statut: "erreur",
@@ -59,7 +61,7 @@ func checkHTTP(ctx context.Context, s config.Sonde) Resultat {
 	if err != nil {
 		return Resultat{Statut: "erreur", Detail: "URL invalide"}
 	}
-	req.Header.Set("User-Agent", "Loupe/0.2.2")
+	req.Header.Set("User-Agent", "Loupe/0.2.3")
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
