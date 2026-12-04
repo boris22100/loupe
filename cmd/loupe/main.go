@@ -134,7 +134,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Loupe v0.6.1 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
+		log.Printf("Loupe v0.6.2 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Erreur serveur HTTP : %v", err)
 		}
