@@ -1,0 +1,835 @@
+(() => {
+  const THEME_KEY = "loupe_theme";
+  const themeBtns = Array.from(document.querySelectorAll("[data-set-theme]"));
+
+  function appliquerTheme(theme, persister = false) {
+    const t = ["bowiz", "sombre", "clair"].includes(theme) ? theme : "bowiz";
+    document.documentElement.dataset.theme = t;
+    themeBtns.forEach((b) => b.classList.toggle("active", b.dataset.setTheme === t));
+    if (persister) {
+      try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+    }
+  }
+
+  function themeInitial(defautServeur) {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved) return saved;
+    } catch (_) {}
+    return defautServeur || "bowiz";
+  }
+
+  appliquerTheme(themeInitial("bowiz"), false);
+  themeBtns.forEach((b) => b.addEventListener("click", () => appliquerTheme(b.dataset.setTheme, true)));
+
+  const elViewDisabled = document.getElementById("view-disabled");
+  const elViewLogin = document.getElementById("view-login");
+  const elViewAdmin = document.getElementById("view-admin");
+  const elBtnLogout = document.getElementById("btn-logout");
+  const elUserLabel = document.getElementById("admin-user-label");
+
+  const elLoginForm = document.getElementById("login-form");
+  const elLoginUser = document.getElementById("login-user");
+  const elLoginPass = document.getElementById("login-pass");
+  const elLoginError = document.getElementById("login-error");
+
+  const elDirty = document.getElementById("dirty-indicator");
+  const elFeedback = document.getElementById("save-feedback");
+  const elBtnSave = document.getElementById("btn-save-cfg");
+  const elBtnReload = document.getElementById("btn-reload-cfg");
+
+  const elCfgNom = document.getElementById("cfg-nom");
+  const elCfgSousTitre = document.getElementById("cfg-sous-titre");
+  const elCfgIntervalle = document.getElementById("cfg-intervalle");
+  const elCfgTheme = document.getElementById("cfg-theme");
+  const elCfgConfirm = document.getElementById("cfg-confirm");
+  const elCfgFuseau = document.getElementById("cfg-fuseau");
+  const elCanauxList = document.getElementById("canaux-list");
+  const elBtnAddCanal = document.getElementById("btn-add-canal");
+
+  const elBulkFile = document.getElementById("bulk-file");
+  const elBulkGroup = document.getElementById("bulk-group");
+  const elBulkNewGroupWrap = document.getElementById("bulk-new-group-wrap");
+  const elBulkNewGroup = document.getElementById("bulk-new-group");
+  const elBulkMode = document.getElementById("bulk-mode");
+  const elBulkDomainModeWrap = document.getElementById("bulk-domain-mode-wrap");
+  const elBulkDomainMode = document.getElementById("bulk-domain-mode");
+  const elBulkDnsServerWrap = document.getElementById("bulk-dns-server-wrap");
+  const elBulkDnsServer = document.getElementById("bulk-dns-server");
+  const elBulkText = document.getElementById("bulk-text");
+  const elBulkSummary = document.getElementById("bulk-summary");
+  const elBulkPreview = document.getElementById("bulk-preview");
+  const elBtnBulkClear = document.getElementById("btn-bulk-clear");
+  const elBtnBulkApply = document.getElementById("btn-bulk-apply");
+
+  const elNewGroupName = document.getElementById("new-group-name");
+  const elBtnAddGroup = document.getElementById("btn-add-group");
+  const elAdminGroups = document.getElementById("admin-groups");
+
+  const elModalBackdrop = document.getElementById("probe-modal-backdrop");
+  const elModalTitle = document.getElementById("probe-modal-title");
+  const elModalClose = document.getElementById("probe-modal-close");
+  const elModalCancel = document.getElementById("probe-modal-cancel");
+  const elProbeForm = document.getElementById("probe-form");
+  const elPNom = document.getElementById("p-nom");
+  const elPType = document.getElementById("p-type");
+  const elPDynamic = document.getElementById("p-dynamic-fields");
+
+  const PORTS_TLS = new Set([443, 465, 636, 853, 993, 995, 8443]);
+
+  let cfg = null;
+  let dirty = false;
+  let editCtx = null; // { gi, si } (si = -1 pour ajout)
+  let bulkParsed = [];
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setDirty(state) {
+    dirty = state;
+    elDirty.textContent = state ? "Modifications non enregistrées" : "Configuration synchronisée";
+    elDirty.classList.toggle("dirty", state);
+  }
+
+  function setFeedback(msg, isErr = false) {
+    elFeedback.textContent = msg;
+    elFeedback.className = "save-feedback " + (msg ? (isErr ? "err" : "ok") : "");
+  }
+
+  function resumeSonde(s) {
+    switch (s.type) {
+      case "http": return s.url || "—";
+      case "tcp":
+      case "ping":
+      case "tls": return s.cible || "—";
+      case "dns": return `${s.domaine || "—"} @ ${s.serveur || "—"}`;
+      case "adguard": return s.url || "—";
+      case "docker": return s.socket || "/var/run/docker.sock";
+      case "docker_conteneur": return s.conteneur || s.cible || "—";
+      case "systeme": return `CPU ${s.seuil_cpu || 90}% · RAM ${s.seuil_ram || 90}% · Disque ${s.seuil_disque || 85}%`;
+      case "temperature": return `CPU ${s.seuil_cpu || 80}°C · NVMe ${s.seuil_nvme || 65}°C`;
+      default: return s.cible || s.url || "—";
+    }
+  }
+
+  function renderGeneral() {
+    elCfgNom.value = cfg.general.nom || "Loupe";
+    elCfgSousTitre.value = cfg.general.sous_titre || "";
+    elCfgIntervalle.value = cfg.general.intervalle || "30s";
+    elCfgTheme.value = cfg.general.theme || "bowiz";
+    elCfgFuseau.value = cfg.general.fuseau || "Europe/Paris";
+    elCfgConfirm.value = cfg.alertes.confirmation_echecs || 2;
+    renderCanaux();
+  }
+
+  function renderCanaux() {
+    const canaux = cfg.alertes.canaux || [];
+    if (canaux.length === 0) {
+      elCanauxList.innerHTML = '<div class="hint-text">Aucun canal configuré.</div>';
+      return;
+    }
+    elCanauxList.innerHTML = canaux
+      .map(
+        (c, idx) => `
+          <div class="canal-row" data-canal-idx="${idx}">
+            <input type="text" data-cfield="nom" value="${esc(c.nom)}" placeholder="Nom du canal">
+            <select data-cfield="type">
+              ${["mattermost", "discord", "ntfy", "webhook"]
+                .map((t) => `<option value="${t}" ${c.type === t ? "selected" : ""}>${t}</option>`)
+                .join("")}
+            </select>
+            <input type="text" data-cfield="url" value="${esc(c.url)}" placeholder="\${LOUPE_WEBHOOK_URL}">
+            <button type="button" class="btn-danger" data-del-canal="${idx}">Suppr.</button>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  function renderBulkGroupSelect() {
+    const current = elBulkGroup.value;
+    const opts = (cfg.groupes || [])
+      .map((g, idx) => `<option value="${idx}">${esc(g.nom)} (${(g.sondes || []).length})</option>`)
+      .join("");
+    elBulkGroup.innerHTML = opts + '<option value="__new__">+ Créer un nouveau groupe…</option>';
+    if (current && Array.from(elBulkGroup.options).some((o) => o.value === current)) {
+      elBulkGroup.value = current;
+    }
+    elBulkNewGroupWrap.classList.toggle("hidden", elBulkGroup.value !== "__new__");
+  }
+
+  function renderGroups() {
+    renderBulkGroupSelect();
+    const groupes = cfg.groupes || [];
+    if (groupes.length === 0) {
+      elAdminGroups.innerHTML = '<div class="muted-text">Aucun groupe configuré. Ajoute un groupe ci-dessus ou via l\'import en masse.</div>';
+      return;
+    }
+
+    elAdminGroups.innerHTML = groupes
+      .map((g, gi) => {
+        const sondes = g.sondes || [];
+        const rows = sondes.length
+          ? sondes
+              .map(
+                (s, si) => `
+                  <div class="admin-probe-row">
+                    <div class="admin-probe-info">
+                      <span class="type-tag">${esc(s.type)}</span>
+                      <strong>${esc(s.nom)}</strong>
+                      <span class="admin-probe-sub">${esc(resumeSonde(s))}</span>
+                    </div>
+                    <div class="save-actions">
+                      <button type="button" class="btn-small" data-act="up-probe" data-gi="${gi}" data-si="${si}" ${si === 0 ? "disabled" : ""}>↑</button>
+                      <button type="button" class="btn-small" data-act="down-probe" data-gi="${gi}" data-si="${si}" ${si === sondes.length - 1 ? "disabled" : ""}>↓</button>
+                      <button type="button" class="btn-small" data-act="edit-probe" data-gi="${gi}" data-si="${si}">Éditer</button>
+                      <button type="button" class="btn-danger" data-act="del-probe" data-gi="${gi}" data-si="${si}">Suppr.</button>
+                    </div>
+                  </div>
+                `
+              )
+              .join("")
+          : '<div class="admin-probe-row"><span class="hint-text">Aucune sonde dans ce groupe.</span></div>';
+
+        return `
+          <div class="admin-group">
+            <div class="admin-group-head">
+              <input class="group-name-input" type="text" value="${esc(g.nom)}" data-group-name="${gi}">
+              <div class="save-actions">
+                <button type="button" class="btn-small" data-act="add-probe" data-gi="${gi}">+ Ajouter une sonde</button>
+                <button type="button" class="btn-small" data-act="up-group" data-gi="${gi}" ${gi === 0 ? "disabled" : ""}>↑</button>
+                <button type="button" class="btn-small" data-act="down-group" data-gi="${gi}" ${gi === groupes.length - 1 ? "disabled" : ""}>↓</button>
+                <button type="button" class="btn-danger" data-act="del-group" data-gi="${gi}">Suppr. groupe</button>
+              </div>
+            </div>
+            <div>${rows}</div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Champs dynamiques de la modale sonde
+  function renderProbeFields(type, s = {}) {
+    const val = (k, def = "") => (s[k] !== undefined && s[k] !== null && s[k] !== "" ? s[k] : def);
+    let html = "";
+
+    switch (type) {
+      case "http":
+        html = `
+          <label class="field"><span>URL (http:// ou https://)</span><input name="url" type="text" required value="${esc(val("url"))}" placeholder="https://example.org"></label>
+          <div class="form-grid-2">
+            <label class="field"><span>Code HTTP attendu</span><input name="code_attendu" type="number" value="${esc(val("code_attendu", 200))}"></label>
+            <label class="check-field" style="margin-top:20px;"><input name="verifier_tls" type="checkbox" ${s.verifier_tls ? "checked" : ""}> Vérifier l'expiration TLS</label>
+          </div>`;
+        break;
+      case "ping":
+        html = `<label class="field"><span>Adresse IP ou nom d'hôte</span><input name="cible" type="text" required value="${esc(val("cible"))}" placeholder="192.168.1.1"></label>`;
+        break;
+      case "tcp":
+        html = `<label class="field"><span>Hôte et port (hôte:port)</span><input name="cible" type="text" required value="${esc(val("cible"))}" placeholder="host.docker.internal:22"></label>`;
+        break;
+      case "tls":
+        html = `
+          <div class="form-grid-2">
+            <label class="field"><span>Cible (hôte:port)</span><input name="cible" type="text" required value="${esc(val("cible"))}" placeholder="mail.mallach.fr:993"></label>
+            <label class="field"><span>Nom serveur SNI (optionnel)</span><input name="nom_serveur" type="text" value="${esc(val("nom_serveur"))}"></label>
+          </div>
+          <div class="form-grid-2">
+            <label class="field"><span>Alerte dégradée (jours)</span><input name="jours_alerte" type="number" value="${esc(val("jours_alerte", 14))}"></label>
+            <label class="field"><span>Alerte critique (jours)</span><input name="jours_critique" type="number" value="${esc(val("jours_critique", 3))}"></label>
+          </div>`;
+        break;
+      case "dns":
+        html = `
+          <div class="form-grid-2">
+            <label class="field"><span>Serveur DNS (IP ou IP:port)</span><input name="serveur" type="text" required value="${esc(val("serveur", "192.168.1.6"))}"></label>
+            <label class="field"><span>Domaine à résoudre</span><input name="domaine" type="text" required value="${esc(val("domaine"))}" placeholder="example.org"></label>
+          </div>`;
+        break;
+      case "adguard":
+        html = `
+          <label class="field"><span>URL API AdGuard Home</span><input name="url" type="text" required value="${esc(val("url", "http://192.168.1.6:8080"))}"></label>
+          <div class="form-grid-2">
+            <label class="field"><span>Utilisateur (ou \${ADGUARD_USER})</span><input name="utilisateur" type="text" value="${esc(val("utilisateur", "${ADGUARD_USER}"))}"></label>
+            <label class="field"><span>Mot de passe (ou \${ADGUARD_PASS})</span><input name="mot_de_passe" type="text" value="${esc(val("mot_de_passe", "${ADGUARD_PASS}"))}"></label>
+          </div>`;
+        break;
+      case "docker":
+        html = `
+          <label class="field"><span>Socket Docker</span><input name="socket" type="text" value="${esc(val("socket", "/var/run/docker.sock"))}"></label>
+          <label class="field"><span>Conteneurs ignorés (séparés par virgule)</span><input name="ignorer" type="text" value="${esc((s.ignorer || []).join(", "))}" placeholder="ex: backup-job, watchtower"></label>`;
+        break;
+      case "docker_conteneur":
+        html = `
+          <div class="form-grid-2">
+            <label class="field"><span>Nom exact du conteneur</span><input name="conteneur" type="text" required value="${esc(val("conteneur", val("cible")))}" placeholder="nextcloud"></label>
+            <label class="field"><span>Socket Docker</span><input name="socket" type="text" value="${esc(val("socket", "/var/run/docker.sock"))}"></label>
+          </div>`;
+        break;
+      case "systeme":
+        html = `
+          <div class="form-grid-3">
+            <label class="field"><span>Seuil CPU (%)</span><input name="seuil_cpu" type="number" value="${esc(val("seuil_cpu", 90))}"></label>
+            <label class="field"><span>Seuil RAM (%)</span><input name="seuil_ram" type="number" value="${esc(val("seuil_ram", 90))}"></label>
+            <label class="field"><span>Seuil Disque (%)</span><input name="seuil_disque" type="number" value="${esc(val("seuil_disque", 85))}"></label>
+          </div>
+          <div class="form-grid-2">
+            <label class="field"><span>Chemin disque (optionnel)</span><input name="chemin_disque" type="text" value="${esc(val("chemin_disque"))}" placeholder="/host/rootfs"></label>
+            <label class="field"><span>Chemin proc (optionnel)</span><input name="chemin_proc" type="text" value="${esc(val("chemin_proc"))}" placeholder="/host/proc"></label>
+          </div>`;
+        break;
+      case "temperature":
+        html = `
+          <div class="form-grid-2">
+            <label class="field"><span>Seuil CPU (°C)</span><input name="seuil_cpu" type="number" value="${esc(val("seuil_cpu", 80))}"></label>
+            <label class="field"><span>Seuil NVMe (°C)</span><input name="seuil_nvme" type="number" value="${esc(val("seuil_nvme", 65))}"></label>
+          </div>
+          <label class="field"><span>Chemin sysfs (optionnel)</span><input name="chemin_sys" type="text" value="${esc(val("chemin_sys"))}" placeholder="/host/sys"></label>`;
+        break;
+    }
+    elPDynamic.innerHTML = html;
+  }
+
+  function ouvrirModalSonde(gi, si) {
+    editCtx = { gi, si };
+    const existante = si >= 0 ? cfg.groupes[gi].sondes[si] : { type: "http", code_attendu: 200, verifier_tls: true };
+    elModalTitle.textContent = si >= 0 ? "Modifier la sonde" : `Ajouter une sonde — ${cfg.groupes[gi].nom}`;
+    elPNom.value = existante.nom || "";
+    elPType.value = existante.type || "http";
+    renderProbeFields(elPType.value, existante);
+    elModalBackdrop.classList.remove("hidden");
+    elModalBackdrop.setAttribute("aria-hidden", "false");
+    elPNom.focus();
+  }
+
+  function fermerModalSonde() {
+    editCtx = null;
+    elModalBackdrop.classList.add("hidden");
+    elModalBackdrop.setAttribute("aria-hidden", "true");
+  }
+
+  elPType.addEventListener("change", () => {
+    renderProbeFields(elPType.value, {});
+  });
+
+  elProbeForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!editCtx) return;
+
+    const fd = new FormData(elProbeForm);
+    const type = elPType.value;
+    const sonde = { nom: elPNom.value.trim(), type };
+    const getStr = (k) => String(fd.get(k) || "").trim();
+    const getInt = (k) => {
+      const v = parseInt(getStr(k), 10);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    };
+
+    switch (type) {
+      case "http":
+        sonde.url = getStr("url");
+        if (getInt("code_attendu")) sonde.code_attendu = getInt("code_attendu");
+        sonde.verifier_tls = elProbeForm.querySelector('input[name="verifier_tls"]')?.checked || false;
+        break;
+      case "ping":
+      case "tcp":
+        sonde.cible = getStr("cible");
+        break;
+      case "tls":
+        sonde.cible = getStr("cible");
+        if (getStr("nom_serveur")) sonde.nom_serveur = getStr("nom_serveur");
+        if (getInt("jours_alerte")) sonde.jours_alerte = getInt("jours_alerte");
+        if (getInt("jours_critique")) sonde.jours_critique = getInt("jours_critique");
+        break;
+      case "dns":
+        sonde.serveur = getStr("serveur");
+        sonde.domaine = getStr("domaine");
+        break;
+      case "adguard":
+        sonde.url = getStr("url");
+        if (getStr("utilisateur")) sonde.utilisateur = getStr("utilisateur");
+        if (getStr("mot_de_passe")) sonde.mot_de_passe = getStr("mot_de_passe");
+        break;
+      case "docker":
+        if (getStr("socket")) sonde.socket = getStr("socket");
+        if (getStr("ignorer")) {
+          sonde.ignorer = getStr("ignorer").split(",").map((x) => x.trim()).filter(Boolean);
+        }
+        break;
+      case "docker_conteneur":
+        sonde.conteneur = getStr("conteneur");
+        if (getStr("socket")) sonde.socket = getStr("socket");
+        break;
+      case "systeme":
+        if (getInt("seuil_cpu")) sonde.seuil_cpu = getInt("seuil_cpu");
+        if (getInt("seuil_ram")) sonde.seuil_ram = getInt("seuil_ram");
+        if (getInt("seuil_disque")) sonde.seuil_disque = getInt("seuil_disque");
+        if (getStr("chemin_disque")) sonde.chemin_disque = getStr("chemin_disque");
+        if (getStr("chemin_proc")) sonde.chemin_proc = getStr("chemin_proc");
+        break;
+      case "temperature":
+        if (getInt("seuil_cpu")) sonde.seuil_cpu = getInt("seuil_cpu");
+        if (getInt("seuil_nvme")) sonde.seuil_nvme = getInt("seuil_nvme");
+        if (getStr("chemin_sys")) sonde.chemin_sys = getStr("chemin_sys");
+        break;
+    }
+
+    const grp = cfg.groupes[editCtx.gi];
+    if (editCtx.si >= 0) {
+      grp.sondes[editCtx.si] = sonde;
+    } else {
+      grp.sondes.push(sonde);
+    }
+
+    fermerModalSonde();
+    renderGroups();
+    setDirty(true);
+    setFeedback("");
+  });
+
+  elModalClose.addEventListener("click", fermerModalSonde);
+  elModalCancel.addEventListener("click", fermerModalSonde);
+  elModalBackdrop.addEventListener("click", (e) => {
+    if (e.target === elModalBackdrop) fermerModalSonde();
+  });
+
+  // Analyseur import en masse
+  function nettoyerHote(raw) {
+    return raw.replace(/^https?:\/\//i, "").split("/")[0].trim();
+  }
+
+  function analyserLigne(ligneBrute, mode, domainMode, dnsServeur) {
+    let customNom = "";
+    let cible = ligneBrute.trim();
+
+    if (cible.includes("|")) {
+      const idx = cible.indexOf("|");
+      customNom = cible.slice(0, idx).trim();
+      cible = cible.slice(idx + 1).trim();
+    } else if (cible.includes(";")) {
+      const idx = cible.indexOf(";");
+      customNom = cible.slice(0, idx).trim();
+      cible = cible.slice(idx + 1).trim();
+    } else if (cible.includes(",") && !/^https?:\/\//i.test(cible)) {
+      const idx = cible.indexOf(",");
+      customNom = cible.slice(0, idx).trim();
+      cible = cible.slice(idx + 1).trim();
+    }
+    if (!cible) return null;
+
+    const estURL = /^https?:\/\//i.test(cible);
+    const estIPv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(cible);
+    const matchHostPort = cible.match(/^([a-zA-Z0-9.-]+):(\d{1,5})$/);
+
+    let typeFinal = mode;
+    if (mode === "auto") {
+      if (estURL) {
+        typeFinal = "http";
+      } else if (matchHostPort) {
+        const port = parseInt(matchHostPort[2], 10);
+        typeFinal = PORTS_TLS.has(port) ? "tls" : "tcp";
+      } else if (estIPv4) {
+        typeFinal = "ping";
+      } else {
+        typeFinal = domainMode || "http";
+      }
+    }
+
+    switch (typeFinal) {
+      case "http": {
+        const url = estURL ? cible : `https://${cible}`;
+        let nomDef = cible;
+        try { nomDef = new URL(url).hostname; } catch (_) {}
+        return {
+          nom: customNom || nomDef,
+          type: "http",
+          url,
+          code_attendu: 200,
+          verifier_tls: url.toLowerCase().startsWith("https://"),
+        };
+      }
+      case "ping": {
+        const host = nettoyerHote(cible).replace(/:\d+$/, "");
+        return {
+          nom: customNom || `Ping ${host}`,
+          type: "ping",
+          cible: host,
+        };
+      }
+      case "tcp": {
+        const hp = nettoyerHote(cible);
+        const finalCible = hp.includes(":") ? hp : `${hp}:443`;
+        return {
+          nom: customNom || `TCP ${finalCible}`,
+          type: "tcp",
+          cible: finalCible,
+        };
+      }
+      case "tls": {
+        const hp = nettoyerHote(cible);
+        const finalCible = hp.includes(":") ? hp : `${hp}:443`;
+        return {
+          nom: customNom || `TLS ${finalCible}`,
+          type: "tls",
+          cible: finalCible,
+          jours_alerte: 14,
+          jours_critique: 3,
+        };
+      }
+      case "dns": {
+        const dom = nettoyerHote(cible).replace(/:\d+$/, "");
+        return {
+          nom: customNom || `DNS ${dom}`,
+          type: "dns",
+          serveur: dnsServeur || "192.168.1.6",
+          domaine: dom,
+        };
+      }
+      case "docker_conteneur": {
+        return {
+          nom: customNom || `Conteneur ${cible}`,
+          type: "docker_conteneur",
+          conteneur: cible,
+        };
+      }
+      default:
+        return null;
+    }
+  }
+
+  function majApercuBulk() {
+    const mode = elBulkMode.value;
+    const domainMode = elBulkDomainMode.value;
+    elBulkDomainModeWrap.classList.toggle("hidden", mode !== "auto");
+    elBulkDnsServerWrap.classList.toggle("hidden", !(mode === "dns" || (mode === "auto" && domainMode === "dns")));
+
+    const lignes = elBulkText.value.split(/\r?\n/);
+    bulkParsed = [];
+    for (const raw of lignes) {
+      const l = raw.trim();
+      if (!l || l.startsWith("#")) continue;
+      const sonde = analyserLigne(l, mode, domainMode, elBulkDnsServer.value.trim());
+      if (sonde) bulkParsed.push(sonde);
+    }
+
+    const n = bulkParsed.length;
+    elBulkSummary.textContent = `${n} sonde${n > 1 ? "s" : ""} détectée${n > 1 ? "s" : ""}`;
+    elBtnBulkApply.disabled = n === 0;
+
+    if (n === 0) {
+      elBulkPreview.innerHTML = "";
+      return;
+    }
+    elBulkPreview.innerHTML = bulkParsed
+      .slice(0, 40)
+      .map(
+        (s) => `
+          <div class="bulk-item">
+            <div class="bulk-item-main">
+              <span class="type-tag">${esc(s.type)}</span>
+              <strong>${esc(s.nom)}</strong>
+            </div>
+            <span class="bulk-item-target">${esc(resumeSonde(s))}</span>
+          </div>
+        `
+      )
+      .join("") + (n > 40 ? `<div class="hint-text">… et ${n - 40} autres sondes.</div>` : "");
+  }
+
+  elBulkGroup.addEventListener("change", () => {
+    elBulkNewGroupWrap.classList.toggle("hidden", elBulkGroup.value !== "__new__");
+  });
+  elBulkMode.addEventListener("change", majApercuBulk);
+  elBulkDomainMode.addEventListener("change", majApercuBulk);
+  elBulkDnsServer.addEventListener("input", majApercuBulk);
+  elBulkText.addEventListener("input", majApercuBulk);
+
+  elBulkFile.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const contenu = String(reader.result || "").trim();
+      if (contenu) {
+        elBulkText.value = elBulkText.value.trim()
+          ? elBulkText.value.trim() + "\n" + contenu
+          : contenu;
+        majApercuBulk();
+      }
+      elBulkFile.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  elBtnBulkClear.addEventListener("click", () => {
+    elBulkText.value = "";
+    majApercuBulk();
+  });
+
+  elBtnBulkApply.addEventListener("click", () => {
+    if (!bulkParsed.length) return;
+    let gi;
+    if (elBulkGroup.value === "__new__") {
+      const nom = elBulkNewGroup.value.trim() || "IMPORT";
+      cfg.groupes.push({ nom: nom.toUpperCase(), sondes: [] });
+      gi = cfg.groupes.length - 1;
+      elBulkNewGroup.value = "";
+    } else {
+      gi = parseInt(elBulkGroup.value, 10);
+    }
+    if (!cfg.groupes[gi]) return;
+
+    cfg.groupes[gi].sondes.push(...bulkParsed);
+    const ajoutes = bulkParsed.length;
+    elBulkText.value = "";
+    majApercuBulk();
+    renderGroups();
+    elBulkGroup.value = String(gi);
+    elBulkNewGroupWrap.classList.add("hidden");
+    setDirty(true);
+    setFeedback(`${ajoutes} sonde(s) ajoutée(s) — pense à enregistrer.`, false);
+  });
+
+  // Événements généraux et canaux
+  [elCfgNom, elCfgSousTitre, elCfgIntervalle, elCfgTheme, elCfgConfirm, elCfgFuseau].forEach((el) => {
+    el.addEventListener("input", () => {
+      cfg.general.nom = elCfgNom.value.trim();
+      cfg.general.sous_titre = elCfgSousTitre.value.trim();
+      cfg.general.intervalle = elCfgIntervalle.value.trim();
+      cfg.general.theme = elCfgTheme.value;
+      cfg.general.fuseau = elCfgFuseau.value.trim();
+      cfg.alertes.confirmation_echecs = parseInt(elCfgConfirm.value, 10) || 2;
+      setDirty(true);
+    });
+  });
+
+  elBtnAddCanal.addEventListener("click", () => {
+    cfg.alertes.canaux.push({ nom: "nouveau-canal", type: "mattermost", url: "${LOUPE_WEBHOOK_URL}" });
+    renderCanaux();
+    setDirty(true);
+  });
+
+  elCanauxList.addEventListener("input", (e) => {
+    const row = e.target.closest(".canal-row");
+    const field = e.target.dataset.cfield;
+    if (!row || !field) return;
+    const idx = parseInt(row.dataset.canalIdx, 10);
+    cfg.alertes.canaux[idx][field] = e.target.value;
+    setDirty(true);
+  });
+
+  elCanauxList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-del-canal]");
+    if (!btn) return;
+    cfg.alertes.canaux.splice(parseInt(btn.dataset.delCanal, 10), 1);
+    renderCanaux();
+    setDirty(true);
+  });
+
+  // Événements groupes & sondes
+  elBtnAddGroup.addEventListener("click", () => {
+    const nom = elNewGroupName.value.trim();
+    if (!nom) return;
+    cfg.groupes.push({ nom: nom.toUpperCase(), sondes: [] });
+    elNewGroupName.value = "";
+    renderGroups();
+    setDirty(true);
+  });
+
+  elAdminGroups.addEventListener("input", (e) => {
+    if (e.target.dataset.groupName !== undefined) {
+      const gi = parseInt(e.target.dataset.groupName, 10);
+      cfg.groupes[gi].nom = e.target.value;
+      renderBulkGroupSelect();
+      setDirty(true);
+    }
+  });
+
+  elAdminGroups.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const gi = parseInt(btn.dataset.gi, 10);
+    const si = parseInt(btn.dataset.si, 10);
+
+    if (act === "add-probe") {
+      ouvrirModalSonde(gi, -1);
+    } else if (act === "edit-probe") {
+      ouvrirModalSonde(gi, si);
+    } else if (act === "del-probe") {
+      cfg.groupes[gi].sondes.splice(si, 1);
+      renderGroups();
+      setDirty(true);
+    } else if (act === "up-probe" && si > 0) {
+      const arr = cfg.groupes[gi].sondes;
+      [arr[si - 1], arr[si]] = [arr[si], arr[si - 1]];
+      renderGroups();
+      setDirty(true);
+    } else if (act === "down-probe" && si < cfg.groupes[gi].sondes.length - 1) {
+      const arr = cfg.groupes[gi].sondes;
+      [arr[si + 1], arr[si]] = [arr[si], arr[si + 1]];
+      renderGroups();
+      setDirty(true);
+    } else if (act === "up-group" && gi > 0) {
+      [cfg.groupes[gi - 1], cfg.groupes[gi]] = [cfg.groupes[gi], cfg.groupes[gi - 1]];
+      renderGroups();
+      setDirty(true);
+    } else if (act === "down-group" && gi < cfg.groupes.length - 1) {
+      [cfg.groupes[gi + 1], cfg.groupes[gi]] = [cfg.groupes[gi], cfg.groupes[gi + 1]];
+      renderGroups();
+      setDirty(true);
+    } else if (act === "del-group") {
+      if (confirm(`Supprimer le groupe "${cfg.groupes[gi].nom}" et ses sondes ?`)) {
+        cfg.groupes.splice(gi, 1);
+        renderGroups();
+        setDirty(true);
+      }
+    }
+  });
+
+  // Chargement / Sauvegarde API
+  async function chargerConfig() {
+    setFeedback("Chargement…");
+    const resp = await fetch("/api/admin/config", { cache: "no-store" });
+    if (resp.status === 401) {
+      afficherLogin();
+      return;
+    }
+    const data = await resp.json();
+    if (!resp.ok) {
+      setFeedback(data.erreur || "Erreur de chargement", true);
+      return;
+    }
+    cfg = data;
+    cfg.general = cfg.general || {};
+    cfg.alertes = cfg.alertes || { confirmation_echecs: 2, canaux: [] };
+    cfg.alertes.canaux = cfg.alertes.canaux || [];
+    cfg.groupes = cfg.groupes || [];
+    renderGeneral();
+    renderGroups();
+    majApercuBulk();
+    setDirty(false);
+    setFeedback("");
+  }
+
+  elBtnReload.addEventListener("click", chargerConfig);
+
+  elBtnSave.addEventListener("click", async () => {
+    elBtnSave.disabled = true;
+    setFeedback("Enregistrement…");
+    try {
+      const resp = await fetch("/api/admin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cfg),
+      });
+      const data = await resp.json();
+      if (resp.status === 401) {
+        afficherLogin();
+        return;
+      }
+      if (!resp.ok) {
+        setFeedback(data.erreur || "Échec de l'enregistrement", true);
+        return;
+      }
+      setDirty(false);
+      setFeedback("Enregistré et rechargé à chaud.", false);
+    } catch (err) {
+      setFeedback(`Erreur réseau : ${err.message}`, true);
+    } finally {
+      elBtnSave.disabled = false;
+    }
+  });
+
+  // Authentification
+  function afficherDisabled() {
+    elViewDisabled.classList.remove("hidden");
+    elViewLogin.classList.add("hidden");
+    elViewAdmin.classList.add("hidden");
+    elBtnLogout.classList.add("hidden");
+  }
+
+  function afficherLogin() {
+    elViewDisabled.classList.add("hidden");
+    elViewLogin.classList.remove("hidden");
+    elViewAdmin.classList.add("hidden");
+    elBtnLogout.classList.add("hidden");
+    elUserLabel.textContent = "Non connecté";
+    elLoginPass.focus();
+  }
+
+  function afficherAdmin(user) {
+    elViewDisabled.classList.add("hidden");
+    elViewLogin.classList.add("hidden");
+    elViewAdmin.classList.remove("hidden");
+    elBtnLogout.classList.remove("hidden");
+    elUserLabel.textContent = `Connecté : ${user}`;
+  }
+
+  elLoginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    elLoginError.classList.add("hidden");
+    try {
+      const resp = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          utilisateur: elLoginUser.value.trim(),
+          mot_de_passe: elLoginPass.value,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        elLoginError.textContent = data.erreur || "Connexion refusée.";
+        elLoginError.classList.remove("hidden");
+        return;
+      }
+      elLoginPass.value = "";
+      afficherAdmin(data.utilisateur);
+      await chargerConfig();
+    } catch (err) {
+      elLoginError.textContent = `Erreur réseau : ${err.message}`;
+      elLoginError.classList.remove("hidden");
+    }
+  });
+
+  elBtnLogout.addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    afficherLogin();
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  async function init() {
+    try {
+      const resp = await fetch("/api/auth/moi", { cache: "no-store" });
+      const data = await resp.json();
+      if (data.theme) appliquerTheme(themeInitial(data.theme), false);
+      if (!data.admin_actif) {
+        afficherDisabled();
+        return;
+      }
+      if (data.authentifie) {
+        afficherAdmin(data.utilisateur);
+        await chargerConfig();
+      } else {
+        afficherLogin();
+      }
+    } catch (_) {
+      afficherLogin();
+    }
+  }
+
+  init();
+})();

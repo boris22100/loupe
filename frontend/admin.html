@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="bowiz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loupe — Administration</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title">
+          <span class="dot dot-ok"></span>
+          <h1>Loupe · Administration</h1>
+          <span class="brand-badge">BoWiz</span>
+        </div>
+        <p class="subtitle">Configuration des sondes, import en masse et thèmes</p>
+      </div>
+
+      <div class="summary">
+        <div class="topbar-actions">
+          <div class="theme-switch" role="group" aria-label="Choix du thème">
+            <button type="button" class="theme-btn" data-set-theme="bowiz">BoWiz</button>
+            <button type="button" class="theme-btn" data-set-theme="sombre">Sombre</button>
+            <button type="button" class="theme-btn" data-set-theme="clair">Clair</button>
+          </div>
+          <a href="/" class="nav-btn">← Tableau de bord</a>
+          <button id="btn-logout" type="button" class="nav-btn hidden">Déconnexion</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Notice si LOUPE_ADMIN_PASS absent -->
+    <section id="view-disabled" class="auth-card hidden">
+      <h2>Administration désactivée</h2>
+      <p class="muted-text">
+        Définis la variable <code>LOUPE_ADMIN_PASS</code> (et éventuellement <code>LOUPE_ADMIN_USER</code>) dans ton fichier <code>.env</code>, puis recrée le conteneur avec <code>docker compose up -d --force-recreate</code>.
+      </p>
+    </section>
+
+    <!-- Page de connexion -->
+    <section id="view-login" class="auth-card hidden">
+      <h2>Connexion administrateur</h2>
+      <p class="muted-text">Accès protégé à la configuration de <code>config/loupe.yml</code>.</p>
+      <form id="login-form" class="form-stack">
+        <label class="field">
+          <span>Identifiant</span>
+          <input id="login-user" type="text" autocomplete="username" value="admin" required>
+        </label>
+        <label class="field">
+          <span>Mot de passe</span>
+          <input id="login-pass" type="password" autocomplete="current-password" required>
+        </label>
+        <div id="login-error" class="alert-banner alert-error hidden"></div>
+        <button type="submit" class="btn-primary">Se connecter</button>
+      </form>
+    </section>
+
+    <!-- Espace d'administration -->
+    <main id="view-admin" class="admin-workspace hidden">
+      <div class="save-bar">
+        <div class="save-status">
+          <span id="dirty-indicator" class="status-pill">Configuration synchronisée</span>
+          <span id="save-feedback" class="save-feedback"></span>
+        </div>
+        <div class="save-actions">
+          <button id="btn-reload-cfg" type="button" class="btn-secondary">Recharger</button>
+          <button id="btn-save-cfg" type="button" class="btn-primary">Enregistrer et appliquer</button>
+        </div>
+      </div>
+
+      <!-- Paramètres généraux -->
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <h2>Paramètres généraux &amp; alertes</h2>
+          <span class="hint-text">Les variables <code>${...}</code> du fichier <code>.env</code> sont conservées intactes.</span>
+        </div>
+        <div class="form-grid-4">
+          <label class="field">
+            <span>Nom</span>
+            <input id="cfg-nom" type="text">
+          </label>
+          <label class="field">
+            <span>Sous-titre</span>
+            <input id="cfg-sous-titre" type="text">
+          </label>
+          <label class="field">
+            <span>Intervalle (ex. 30s)</span>
+            <input id="cfg-intervalle" type="text">
+          </label>
+          <label class="field">
+            <span>Thème par défaut</span>
+            <select id="cfg-theme">
+              <option value="bowiz">BoWiz (défaut)</option>
+              <option value="sombre">Sombre</option>
+              <option value="clair">Clair</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-grid-4" style="margin-top:12px;">
+          <label class="field">
+            <span>Échecs avant alerte</span>
+            <input id="cfg-confirm" type="number" min="1" max="20">
+          </label>
+          <label class="field">
+            <span>Fuseau horaire</span>
+            <input id="cfg-fuseau" type="text">
+          </label>
+        </div>
+
+        <div class="sub-block">
+          <div class="sub-block-head">
+            <span class="section-title">Canaux d'alerte</span>
+            <button id="btn-add-canal" type="button" class="btn-small">+ Canal</button>
+          </div>
+          <div id="canaux-list" class="canaux-list"></div>
+        </div>
+      </section>
+
+      <!-- Ajout en masse -->
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <h2>Import en masse (fichier texte ou copier-coller)</h2>
+          <label class="btn-secondary file-btn">
+            Charger un fichier (.txt / .csv)
+            <input id="bulk-file" type="file" accept=".txt,.csv,.list,text/plain" hidden>
+          </label>
+        </div>
+
+        <div class="form-grid-3">
+          <label class="field">
+            <span>Groupe de destination</span>
+            <select id="bulk-group"></select>
+          </label>
+          <label id="bulk-new-group-wrap" class="field hidden">
+            <span>Nom du nouveau groupe</span>
+            <input id="bulk-new-group" type="text" placeholder="EX: SITES WEB">
+          </label>
+          <label class="field">
+            <span>Cible / Type de sonde</span>
+            <select id="bulk-mode">
+              <option value="auto">Détection automatique (IP, domaine, site, hôte:port)</option>
+              <option value="http">Sites web (HTTP / HTTPS)</option>
+              <option value="ping">Adresses IP / Hôtes (Ping ICMP)</option>
+              <option value="tcp">Ports TCP (hôte:port)</option>
+              <option value="tls">Certificats TLS (hôte:port)</option>
+              <option value="dns">Domaines (Résolution DNS)</option>
+              <option value="docker_conteneur">Conteneurs Docker</option>
+            </select>
+          </label>
+          <label id="bulk-domain-mode-wrap" class="field">
+            <span>Pour les domaines nus (mode auto)</span>
+            <select id="bulk-domain-mode">
+              <option value="http">Site web HTTPS</option>
+              <option value="dns">Résolution DNS</option>
+              <option value="tls">Certificat TLS (:443)</option>
+              <option value="ping">Ping ICMP</option>
+            </select>
+          </label>
+          <label id="bulk-dns-server-wrap" class="field hidden">
+            <span>Serveur DNS cible</span>
+            <input id="bulk-dns-server" type="text" value="192.168.1.6">
+          </label>
+        </div>
+
+        <label class="field" style="margin-top:12px;">
+          <span>Une entrée par ligne (IP, domaine, URL, hôte:port ou <code>Nom personnalisé | cible</code> ; lignes <code>#</code> ignorées)</span>
+          <textarea id="bulk-text" rows="6" placeholder="192.168.1.1&#10;NAS UGREEN | 192.168.1.20&#10;https://blog.borismallach.fr&#10;mail.mallach.fr:993&#10;cloud.mallach.fr"></textarea>
+        </label>
+
+        <div class="bulk-footer">
+          <span id="bulk-summary" class="muted-text">0 sonde détectée</span>
+          <div class="save-actions">
+            <button id="btn-bulk-clear" type="button" class="btn-secondary">Vider</button>
+            <button id="btn-bulk-apply" type="button" class="btn-primary" disabled>Ajouter au groupe</button>
+          </div>
+        </div>
+        <div id="bulk-preview" class="bulk-preview"></div>
+      </section>
+
+      <!-- Groupes et sondes -->
+      <section class="admin-card">
+        <div class="admin-card-head">
+          <h2>Groupes &amp; sondes</h2>
+          <div class="inline-add">
+            <input id="new-group-name" type="text" placeholder="Nouveau groupe (ex. SITES WEB)">
+            <button id="btn-add-group" type="button" class="btn-primary">+ Groupe</button>
+          </div>
+        </div>
+        <div id="admin-groups" class="admin-groups"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Loupe v0.3.1 · Administration</span>
+      <span id="admin-user-label">—</span>
+    </footer>
+  </div>
+
+  <!-- Modale ajout / édition manuelle d'une sonde -->
+  <div id="probe-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="probe-modal-title">
+      <div class="drawer-head">
+        <h2 id="probe-modal-title">Configurer une sonde</h2>
+        <button id="probe-modal-close" type="button" class="btn-close" aria-label="Fermer">✕</button>
+      </div>
+      <form id="probe-form" class="modal-body form-stack">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Nom affiché</span>
+            <input id="p-nom" type="text" required placeholder="Ex: Blog principal">
+          </label>
+          <label class="field">
+            <span>Type de sonde</span>
+            <select id="p-type">
+              <option value="http">HTTP / HTTPS (site web)</option>
+              <option value="ping">Ping ICMP (IP / hôte)</option>
+              <option value="tcp">TCP (hôte:port)</option>
+              <option value="tls">Certificat TLS (hôte:port)</option>
+              <option value="dns">Résolution DNS</option>
+              <option value="docker_conteneur">Conteneur Docker précis</option>
+              <option value="docker">Docker global (tous les conteneurs)</option>
+              <option value="adguard">AdGuard Home (API)</option>
+              <option value="systeme">Système hôte (CPU/RAM/Disque)</option>
+              <option value="temperature">Températures matérielles</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="p-dynamic-fields" class="form-stack"></div>
+
+        <div class="modal-actions">
+          <button id="probe-modal-cancel" type="button" class="btn-secondary">Annuler</button>
+          <button type="submit" class="btn-primary">Valider la sonde</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>
