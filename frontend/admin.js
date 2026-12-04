@@ -935,25 +935,33 @@ const itv = elAgInterval.value.trim() || "30s";
 const arch = elAgArch.value || "amd64";
 const withDocker = elAgDocker.checked;
 if (agTabActif === "compose") {
-elAgSnippet.textContent = [
+const s2 = "  ", s4 = "    ", s6 = "      ";
+const lines = [
 "services:",
-"  loupe-agent:",
-"    image: ghcr.io/boris22100/loupe:latest",
-`    container_name: loupe-agent-${id}`,
-'    command: ["--agent"]',
-"    restart: unless-stopped",
-"    environment:",
-`      - LOUPE_ENDPOINT=${ep}`,
-`      - AGENT_ID=${id}`,
-`      - AGENT_SECRET=${sec}`,
-`      - AGENT_INTERVAL=${itv}`,
-...(withDocker ? ["    group_add:", '      - "999" # GID réel du groupe docker (getent group docker | cut -d: -f3)'] : []),
-"    volumes:",
-"      - /proc:/host/proc:ro",
-"      - /sys:/host/sys:ro",
-"      - /:/host/rootfs:ro",
-...(withDocker ? ["      - /var/run/docker.sock:/var/run/docker.sock:ro"] : []),
-].join("\n");
+s2 + "loupe-agent:",
+s4 + "image: ghcr.io/boris22100/loupe:latest",
+s4 + `container_name: loupe-agent-${id}`,
+s4 + 'command: ["--agent"]',
+s4 + "restart: unless-stopped",
+s4 + "environment:",
+s6 + `- LOUPE_ENDPOINT=${ep}`,
+s6 + `- AGENT_ID=${id}`,
+s6 + `- AGENT_SECRET=${sec}`,
+s6 + `- AGENT_INTERVAL=${itv}`,
+];
+if (withDocker) {
+lines.push(s4 + "group_add:", s6 + '- "999"');
+}
+lines.push(
+s4 + "volumes:",
+s6 + "- /proc:/host/proc:ro",
+s6 + "- /sys:/host/sys:ro",
+s6 + "- /:/host/rootfs:ro",
+);
+if (withDocker) {
+lines.push(s6 + "- /var/run/docker.sock:/var/run/docker.sock:ro");
+}
+elAgSnippet.textContent = lines.join("\n");
 return;
 }
 if (agTabActif === "run") {

@@ -3,6 +3,21 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.6.3] - 2026-12-04
+
+### Corrigé
+* Indentation explicite et nettoyage du commentaire en fin de ligne dans le générateur Docker Compose de `/admin`.
+
+## [0.6.2] - 2026-12-04
+
+### Ajouté
+* Raccourci **+ Nouvel agent**, auto-remplissage de `AGENT_ID` et bouton **Enregistrer & Déployer** en un clic dans `/admin`.
+
+## [0.6.1] - 2026-12-04
+
+### Corrigé
+* Affichage des champs de configuration des sondes `agent` et génération automatique du secret dans `/admin`.
+
 ## [0.6.0] - 2026-12-04
 
 ### Ajouté
