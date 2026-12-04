@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/boris22100/loupe/internal/version"
 	"context"
 	"flag"
 	"strings"
@@ -134,7 +135,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Loupe v0.7.0 démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
+		log.Printf("Loupe v" + version.Version + " démarré sur %s (rechargement à chaud actif sur %s)", addr, configPath)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Erreur serveur HTTP : %v", err)
 		}

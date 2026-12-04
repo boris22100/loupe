@@ -598,5 +598,5 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	if len(statutHosts) > 0 {
 		log.Printf("Domaine(s) dédié(s) page publique (/statut) : %s", strings.TrimSpace(os.Getenv("LOUPE_STATUT_HOST")))
 	}
-	return avecEntetesSecurite(avecIsolationHoteStatut(statutHosts, serveStatutHTML, mux))
+	return avecCompressionEtCache(avecEntetesSecurite(avecIsolationHoteStatut(statutHosts, serveStatutHTML, mux)))
 }

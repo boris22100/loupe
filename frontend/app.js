@@ -63,7 +63,7 @@ let sondeActiveID = null;
 let periodeActive = 24;
 let dernierDetail = null;
 let themeServeurApplique = false;
-elFooterVersion.textContent = "Loupe v0.7.0";
+elFooterVersion.textContent = "Loupe v0.7.1";
 function cssVar(nom) {
 return getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
 }
