@@ -152,33 +152,6 @@ elFeedback.className = "save-feedback " + (msg ? (isErr ? "err" : "ok") : "");
 function resumeSonde(s) {
 switch (s.type) {
 case "agent": return `agent:${s.agent_id || "—"} (timeout ${s.delai_expiration || 90}s)`;
-case "agent":
-html = `
-<div class="form-grid-2">
-<label class="field"><span>Identifiant unique (<code>AGENT_ID</code>)</span><input name="agent_id" type="text" required value="${esc(val("agent_id"))}" placeholder="ex: pidns ou nas-boris"></label>
-<label class="field"><span>Expiration battement (secondes)</span><input name="delai_expiration" type="number" value="${esc(val("delai_expiration", 90))}"></label>
-</div>
-<label class="field"><span>Secret partagé (<code>AGENT_SECRET</code> ou <code>\${VAR}</code>)</span><div class="inline-add"><input name="agent_secret" type="text" required style="flex:1" value="${esc(val("agent_secret"))}" placeholder="Cliquer sur Générer"><button type="button" class="btn-secondary" id="btn-gen-secret">Générer</button></div></label>
-<div class="form-grid-3">
-<label class="field"><span>Seuil CPU (%)</span><input name="seuil_cpu" type="number" value="${esc(val("seuil_cpu", 90))}"></label>
-<label class="field"><span>Seuil RAM (%)</span><input name="seuil_ram" type="number" value="${esc(val("seuil_ram", 90))}"></label>
-<label class="field"><span>Seuil Disque (%)</span><input name="seuil_disque" type="number" value="${esc(val("seuil_disque", 85))}"></label>
-</div>
-<div class="form-grid-2">
-<label class="field"><span>Seuil Temp CPU (°C)</span><input name="seuil_temp_cpu" type="number" value="${esc(val("seuil_temp_cpu", 80))}"></label>
-<label class="field"><span>Seuil NVMe (°C)</span><input name="seuil_nvme" type="number" value="${esc(val("seuil_nvme", 65))}"></label>
-</div>`;
-break;
-case "agent":
-sonde.agent_id = getStr("agent_id");
-sonde.agent_secret = getStr("agent_secret");
-if (getInt("delai_expiration")) sonde.delai_expiration = getInt("delai_expiration");
-if (getInt("seuil_cpu")) sonde.seuil_cpu = getInt("seuil_cpu");
-if (getInt("seuil_ram")) sonde.seuil_ram = getInt("seuil_ram");
-if (getInt("seuil_disque")) sonde.seuil_disque = getInt("seuil_disque");
-if (getInt("seuil_temp_cpu")) sonde.seuil_temp_cpu = getInt("seuil_temp_cpu");
-if (getInt("seuil_nvme")) sonde.seuil_nvme = getInt("seuil_nvme");
-break;
 case "pangolin": {
 const parts = [];
 if (s.url) parts.push(s.url);
@@ -659,6 +632,25 @@ function renderProbeFields(type, s = {}) {
 const val = (k, def = "") => (s[k] !== undefined && s[k] !== null && s[k] !== "" ? s[k] : def);
 let html = "";
 switch (type) {
+case "agent": {
+const autoSec = val("agent_secret") || genererSecretHex();
+html = `
+<div class="form-grid-2">
+<label class="field"><span>Identifiant unique (<code>AGENT_ID</code>)</span><input name="agent_id" type="text" required value="${esc(val("agent_id"))}" placeholder="ex: pidns ou nas-boris"></label>
+<label class="field"><span>Expiration battement (secondes)</span><input name="delai_expiration" type="number" value="${esc(val("delai_expiration", 90))}"></label>
+</div>
+<label class="field"><span>Secret partagé (<code>AGENT_SECRET</code> ou <code>\${VAR}</code>)</span><div class="inline-add"><input name="agent_secret" type="text" required style="flex:1" value="${esc(autoSec)}"><button type="button" class="btn-secondary" id="btn-gen-secret">Générer</button></div></label>
+<div class="form-grid-3">
+<label class="field"><span>Seuil CPU (%)</span><input name="seuil_cpu" type="number" value="${esc(val("seuil_cpu", 90))}"></label>
+<label class="field"><span>Seuil RAM (%)</span><input name="seuil_ram" type="number" value="${esc(val("seuil_ram", 90))}"></label>
+<label class="field"><span>Seuil Disque (%)</span><input name="seuil_disque" type="number" value="${esc(val("seuil_disque", 85))}"></label>
+</div>
+<div class="form-grid-2">
+<label class="field"><span>Seuil Temp CPU (°C)</span><input name="seuil_temp_cpu" type="number" value="${esc(val("seuil_temp_cpu", 80))}"></label>
+<label class="field"><span>Seuil NVMe (°C)</span><input name="seuil_nvme" type="number" value="${esc(val("seuil_nvme", 65))}"></label>
+</div>`;
+break;
+}
 case "pangolin":
 html = `
 <label class="field"><span>URL publique Pangolin (https://...)</span><input name="url" type="text" value="${esc(val("url"))}" placeholder="https://borismallach.fr"></label>
@@ -759,6 +751,16 @@ const v = parseInt(getStr(k), 10);
 return Number.isFinite(v) && v > 0 ? v : 0;
 };
 switch (type) {
+case "agent":
+sonde.agent_id = getStr("agent_id");
+sonde.agent_secret = getStr("agent_secret");
+if (getInt("delai_expiration")) sonde.delai_expiration = getInt("delai_expiration");
+if (getInt("seuil_cpu")) sonde.seuil_cpu = getInt("seuil_cpu");
+if (getInt("seuil_ram")) sonde.seuil_ram = getInt("seuil_ram");
+if (getInt("seuil_disque")) sonde.seuil_disque = getInt("seuil_disque");
+if (getInt("seuil_temp_cpu")) sonde.seuil_temp_cpu = getInt("seuil_temp_cpu");
+if (getInt("seuil_nvme")) sonde.seuil_nvme = getInt("seuil_nvme");
+break;
 case "pangolin":
 if (getStr("url")) sonde.url = getStr("url");
 if (getStr("cible_interne")) sonde.cible_interne = getStr("cible_interne");
