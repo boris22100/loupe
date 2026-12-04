@@ -210,11 +210,10 @@ func checkTLS(ctx context.Context, s config.Sonde) Resultat {
 	if cible == "" {
 		return Resultat{Statut: "erreur", Detail: "cible TLS manquante"}
 	}
-	host, port, err := net.SplitHostPort(cible)
+	host, _, err := net.SplitHostPort(cible)
 	if err != nil {
 		host = cible
-		port = "443"
-		cible = net.JoinHostPort(host, port)
+		cible = net.JoinHostPort(host, "443")
 	}
 	sni := strings.TrimSpace(s.NomServeur)
 	if sni == "" {
