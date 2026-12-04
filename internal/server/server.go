@@ -222,11 +222,25 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		_, _ = w.Write([]byte("ok"))
 	})
 
+	exigerAccesPrive := func(w http.ResponseWriter, r *http.Request) bool {
+		if _, ok := auth.UtilisateurSession(r); moteur.ConfigCourante().General.AccesPrive && auth.EstActif() && !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Accès privé activé : authentification requise sur /admin."})
+			return false
+		}
+		return true
+	}
+
 	mux.HandleFunc("/api/etat", func(w http.ResponseWriter, r *http.Request) {
+		if !exigerAccesPrive(w, r) {
+			return
+		}
 		ecrireJSON(w, http.StatusOK, moteur.Etat())
 	})
 
 	mux.HandleFunc("/api/sonde", func(w http.ResponseWriter, r *http.Request) {
+		if !exigerAccesPrive(w, r) {
+			return
+		}
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if id == "" {
 			http.Error(w, "paramètre id manquant", http.StatusBadRequest)
@@ -253,6 +267,9 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	})
 
 	mux.HandleFunc("/api/flux", func(w http.ResponseWriter, r *http.Request) {
+		if !exigerAccesPrive(w, r) {
+			return
+		}
 		servirFluxSSE(w, r, broker, moteur.Etat())
 	})
 

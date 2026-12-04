@@ -25,6 +25,12 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Analyse statique (go vet + staticcheck)
+        run: |
+          go vet ./...
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
+
       - name: Lancer la suite de tests Go
         run: CGO_ENABLED=0 go test -v -count=1 ./...
 

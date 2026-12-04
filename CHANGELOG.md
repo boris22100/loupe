@@ -3,6 +3,16 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.3] - 2026-12-04
+
+### Sécurité & Configuration
+* **Mode dashboard privé (S4)** : nouvelle option `general.acces_prive: true` protégeant `/api/etat`, `/api/sonde` et `/api/flux` derrière la session admin (sans impacter `/statut`).
+* **Échappement `$$` (S5)** : `etendreEnvSecurise()` préserve les `$` littéraux dans les secrets échappés en `$$`.
+
+### Qualité & CI
+* **Tests unitaires (C4)** : ajout de tests sur `internal/alert`, `internal/probe` et `internal/config`.
+* **Analyse statique CI (C5)** : ajout de `go vet ./...` et `staticcheck ./...` dans GitHub Actions.
+
 ## [0.7.2] - 2026-12-04
 
 ### Accessibilité (WCAG 2.1 AA)

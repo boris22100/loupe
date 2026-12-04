@@ -28,6 +28,7 @@ type General struct {
 	Intervalle string `yaml:"intervalle" json:"intervalle"`
 	Fuseau     string `yaml:"fuseau,omitempty" json:"fuseau"`
 	Theme      string `yaml:"theme,omitempty" json:"theme"`
+	AccesPrive bool   `yaml:"acces_prive,omitempty" json:"acces_prive"`
 }
 
 type OptionsStatutPublic struct {
@@ -329,7 +330,7 @@ func chargerFichier(chemin string, expandEnv bool) (*Config, error) {
 	}
 	contenu := string(brut)
 	if expandEnv {
-		contenu = os.ExpandEnv(contenu)
+		contenu = etendreEnvSecurise(contenu)
 	}
 
 	var cfg Config
@@ -386,23 +387,30 @@ func ValiderEtSauvegarderYAML(chemin string, brut []byte) (*Config, error) {
 	return Charger(chemin)
 }
 
+func etendreEnvSecurise(s string) string {
+	const marqueur = "\x00LOUPE_DOLLAR\x00"
+	protege := strings.ReplaceAll(s, "$$", marqueur)
+	etendu := os.Expand(protege, os.Getenv)
+	return strings.ReplaceAll(etendu, marqueur, "$")
+}
+
 func EtendreSonde(s Sonde) Sonde {
-	s.Cible = os.ExpandEnv(s.Cible)
-	s.URL = os.ExpandEnv(s.URL)
-	s.CibleInterne = os.ExpandEnv(s.CibleInterne)
-	s.SitePangolin = os.ExpandEnv(s.SitePangolin)
-	s.NomServeur = os.ExpandEnv(s.NomServeur)
-	s.Serveur = os.ExpandEnv(s.Serveur)
-	s.Domaine = os.ExpandEnv(s.Domaine)
-	s.Socket = os.ExpandEnv(s.Socket)
-	s.Conteneur = os.ExpandEnv(s.Conteneur)
-	s.Utilisateur = os.ExpandEnv(s.Utilisateur)
-	s.MotDePasse = os.ExpandEnv(s.MotDePasse)
-	s.CheminProc = os.ExpandEnv(s.CheminProc)
-	s.CheminDisque = os.ExpandEnv(s.CheminDisque)
-	s.CheminSys = os.ExpandEnv(s.CheminSys)
-	s.AgentID = os.ExpandEnv(s.AgentID)
-	s.AgentSecret = os.ExpandEnv(s.AgentSecret)
+	s.Cible = etendreEnvSecurise(s.Cible)
+	s.URL = etendreEnvSecurise(s.URL)
+	s.CibleInterne = etendreEnvSecurise(s.CibleInterne)
+	s.SitePangolin = etendreEnvSecurise(s.SitePangolin)
+	s.NomServeur = etendreEnvSecurise(s.NomServeur)
+	s.Serveur = etendreEnvSecurise(s.Serveur)
+	s.Domaine = etendreEnvSecurise(s.Domaine)
+	s.Socket = etendreEnvSecurise(s.Socket)
+	s.Conteneur = etendreEnvSecurise(s.Conteneur)
+	s.Utilisateur = etendreEnvSecurise(s.Utilisateur)
+	s.MotDePasse = etendreEnvSecurise(s.MotDePasse)
+	s.CheminProc = etendreEnvSecurise(s.CheminProc)
+	s.CheminDisque = etendreEnvSecurise(s.CheminDisque)
+	s.CheminSys = etendreEnvSecurise(s.CheminSys)
+	s.AgentID = etendreEnvSecurise(s.AgentID)
+	s.AgentSecret = etendreEnvSecurise(s.AgentSecret)
 	return s
 }
 

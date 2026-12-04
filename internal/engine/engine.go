@@ -123,6 +123,10 @@ func Nouveau(cfg *config.Config, store *storage.Store, onUpdate func(EtatGlobal)
 	return m
 }
 
+func (m *Moteur) ConfigCourante() *config.Config {
+	return m.configActuelle()
+}
+
 func (m *Moteur) configActuelle() *config.Config {
 	m.cfgMu.RLock()
 	defer m.cfgMu.RUnlock()
