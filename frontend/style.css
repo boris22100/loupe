@@ -255,12 +255,19 @@ code {
 }
 
 .browser-tabs {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
   gap: 4px;
   padding: 0 6px;
+  margin-bottom: -1px;
   overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.browser-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .browser-tab {
@@ -269,7 +276,6 @@ code {
   align-items: center;
   gap: 8px;
   padding: 9px 14px 8px;
-  margin-bottom: -1px;
   border: 1px solid transparent;
   border-bottom: 1px solid var(--border);
   border-radius: 10px 10px 0 0;

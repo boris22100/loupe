@@ -69,7 +69,7 @@
   let dernierDetail = null;
   let themeServeurApplique = false;
 
-  elFooterVersion.textContent = "Loupe v0.3.2";
+  elFooterVersion.textContent = "Loupe v0.3.3";
 
   function cssVar(nom) {
     return getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
