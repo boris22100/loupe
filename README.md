@@ -226,3 +226,17 @@ Voir l'historique complet dans [CHANGELOG.md](CHANGELOG.md).
 * **Accessibilité WCAG 2.1 AA & Green IT** : [ACCESSIBILITY.md](ACCESSIBILITY.md)
 * **Tutoriel complet & guides pas à pas** : [Wiki du projet](https://github.com/boris22100/loupe/wiki)
 * **Historique des versions** : [CHANGELOG.md](CHANGELOG.md)
+
+### Mise à jour des agents
+
+* **Docker Compose (Linux / VPS)** :
+  ```bash
+  docker compose pull && docker compose up -d && docker image prune -f
+  ```
+* **NAS UGREEN (UGOS Pro)** : depuis **Docker → Projet / Conteneur**, mettre à jour l'image `ghcr.io/boris22100/loupe:latest` puis redémarrer le conteneur.
+* **Linux `systemd` (`amd64` / `arm64`)** :
+  ```bash
+  ARCH=$(case "$(uname -m)" in x86_64) echo amd64;; aarch64|arm64) echo arm64;; *) exit 1;; esac) && \
+  curl -fsSL "https://github.com/boris22100/loupe/releases/latest/download/loupe-linux-${ARCH}" -o /tmp/loupe-new && \
+  chmod +x /tmp/loupe-new && sudo mv /tmp/loupe-new /usr/local/bin/loupe && sudo systemctl restart loupe-agent
+  ```
