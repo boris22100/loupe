@@ -392,6 +392,35 @@ function renderGroupSelects() {
 populateGroupSelect(elBulkGroup, elBulkNewGroupWrap, false);
 populateGroupSelect(elPgGroup, elPgNewGroupWrap, true);
 }
+async function chargerAgentsMeta() {
+  try {
+    const resp = await fetch("/api/admin/agents", { cache: "no-store" });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    agentsMeta = {
+      version_serveur: data.version_serveur || "",
+      agents: data.agents || {},
+    };
+    chargerAgentsMeta();
+  renderGroups();
+  } catch (_) {}
+}
+
+function badgeVersionAgent(s) {
+  if (s.type !== "agent") return "";
+  const id = (s.agent_id || s.id || "").trim();
+  const entry = id && agentsMeta.agents ? agentsMeta.agents[id] : null;
+  const ver = entry && entry.Rapport && entry.Rapport.version ? entry.Rapport.version.trim() : "";
+  if (!ver) {
+    return ' <span class="hint-text">(version non signalée)</span>';
+  }
+  const srvVer = (agentsMeta.version_serveur || "").trim();
+  const outdated = srvVer && ver !== srvVer;
+  const cls = outdated ? "type-tag warn" : "type-tag";
+  const suffix = outdated ? ` · maj dispo (${esc(srvVer)})` : "";
+  return ` <span class="${cls}" title="Version remontée par l'agent">v${esc(ver)}${suffix}</span>`;
+}
+
 function renderGroups() {
 renderGroupSelects();
 const groupes = cfg.groupes || [];
@@ -410,7 +439,7 @@ const rows = sondes.length
 <div class="admin-probe-row">
 <div class="admin-probe-info">
 <span class="type-tag">${esc(s.type)}</span><button type="button" class="pub-toggle ${estSondePubliqueEffectif(s) ? "on" : ""}" data-act="toggle-pub" data-gi="${gi}" data-si="${si}" title="Basculer l'affichage sur /statut">${estSondePubliqueEffectif(s) ? "Public" : "Privé"}</button>
-<strong>${esc(s.nom)}</strong>
+<strong>${esc(s.nom)}</strong>${badgeVersionAgent(s)}
 <span class="admin-probe-sub" title="${esc(resumeSonde(s))}">${esc(resumeSonde(s))}</span>
 </div>
 <div class="save-actions">

@@ -54,6 +54,16 @@ func NouveauRegistre() *Registre {
 
 var RegistreGlobal = NouveauRegistre()
 
+func (r *Registre) Lister() map[string]EntreeAgent {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string]EntreeAgent, len(r.entrees))
+	for k, v := range r.entrees {
+		out[k] = v
+	}
+	return out
+}
+
 func (r *Registre) Enregistrer(rep RapportAgent) {
 	r.EnregistrerA(rep, time.Now())
 }

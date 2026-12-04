@@ -3,6 +3,12 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.4] - 2026-12-04
+
+### Administration & Agents
+* **Suivi de version des agents dans `/admin`** : ajout de `GET /api/admin/agents` exposant `version_serveur` et les métadonnées remontées par chaque agent (`version`, `hostname`, `os`, `arch`, `RecuLe`).
+* **Badge version & alerte mise à jour** : affichage de la version remontée sur chaque sonde `agent` dans `/admin` avec signalement visuel si l'agent est en retard par rapport au serveur.
+
 ## [0.7.3] - 2026-12-04
 
 ### Sécurité & Configuration
@@ -10,6 +16,7 @@ Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 * **Échappement `$$` (S5)** : `etendreEnvSecurise()` préserve les `$` littéraux dans les secrets échappés en `$$`.
 
 ### Qualité & CI
+* **Conformité `staticcheck`** : conservation du contrôle sur `budgetMaxBytes` en complément du budget `gzip` et nettoyage de la variable `port` inutilisée dans `internal/probe/probe.go`.
 * **Tests unitaires (C4)** : ajout de tests sur `internal/alert`, `internal/probe` et `internal/config`.
 * **Analyse statique CI (C5)** : ajout de `go vet ./...` et `staticcheck ./...` dans GitHub Actions.
 
