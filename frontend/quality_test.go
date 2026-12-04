@@ -1,6 +1,8 @@
 package frontend
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io/fs"
 	"math"
 	"regexp"
@@ -40,10 +42,18 @@ func TestGreenITBudgetPoidsEtZeroCDN(t *testing.T) {
 		t.Fatalf("parcours frontend embed : %v", err)
 	}
 
-	if totalBytes > budgetMaxBytes {
-		t.Errorf("Green IT : poids total des assets embarqués = %d octets (budget max %d octets)", totalBytes, budgetMaxBytes)
+	var gzBuf bytes.Buffer
+	gw, _ := gzip.NewWriterLevel(&gzBuf, gzip.DefaultCompression)
+	_ = fs.WalkDir(Fichiers, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() { return err }
+		if data, err := fs.ReadFile(Fichiers, path); err == nil { _, _ = gw.Write(data) }
+		return nil
+	})
+	_ = gw.Close()
+	if gzBuf.Len() > 50*1024 {
+		t.Errorf("Green IT : poids gzip des assets = %.1f Ko (budget max 50 Ko)", float64(gzBuf.Len())/1024.0)
 	}
-	t.Logf("Green IT OK : poids total non compressé = %.1f Ko (budget 150 Ko), 0 requête tierce", float64(totalBytes)/1024.0)
+	t.Logf("Green IT OK : brut = %.1f Ko, gzip = %.1f Ko (budget 50 Ko), 0 requête tierce", float64(totalBytes)/1024.0, float64(gzBuf.Len())/1024.0)
 }
 
 func TestAccessibiliteStructureHTML(t *testing.T) {

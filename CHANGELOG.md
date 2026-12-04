@@ -3,6 +3,18 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.2] - 2026-12-04
+
+### Accessibilité (WCAG 2.1 AA)
+* **Tiroir de détail (`role="dialog"`)** : focus automatique à l'ouverture, piégeage `Tab` / `Shift+Tab` et restitution du focus à la fermeture.
+* **Onglets ARIA** : `aria-label` sur le `tablist` et *roving tabindex* (`0` / `-1`).
+* **Graphique & survol** : graphe de latence focusable au clavier (`role="img"` + `aria-label`), suppression des `title` redondants au survol seul.
+* **Préférences système** : ajout de `@media (prefers-reduced-motion: reduce)` et `color-scheme` par thème.
+
+### Green IT & Documentation
+* Contrôle du budget frontend compressé `gzip` (`< 50 Ko`) dans `frontend/quality_test.go`.
+* Documentation des commandes de mise à jour des agents (Docker Compose, NAS UGREEN, `systemd`) dans `README.md`.
+
 ## [0.7.1] - 2026-12-04
 
 ### Performance & Green IT

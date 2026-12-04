@@ -63,7 +63,7 @@ let sondeActiveID = null;
 let periodeActive = 24;
 let dernierDetail = null;
 let themeServeurApplique = false;
-elFooterVersion.textContent = "Loupe v0.7.1";
+elFooterVersion.textContent = "Loupe v0.7.2";
 function cssVar(nom) {
 return getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
 }
@@ -158,7 +158,7 @@ return `
 <span class="sonde-nom">${esc(s.nom)}</span>
 <span class="type-tag">${esc(s.type)}</span>
 </div>
-<div class="sonde-detail" title="${esc(s.detail)}">${esc(s.detail)}</div>
+<div class="sonde-detail">${esc(s.detail)}</div>
 <div class="sonde-valeur">${esc(s.valeur || "—")}</div>
 <div class="spark" aria-hidden="true">${bars}</div>
 </div>
@@ -196,7 +196,7 @@ return `
 <button type="button"
 class="browser-tab tab-status-${esc(st)} ${actif ? "active" : ""}"
 role="tab"
-aria-selected="${actif ? "true" : "false"}"
+aria-selected="${actif ? "true" : "false"}" tabindex="${actif ? "0" : "-1"}"
 data-tab="${esc(grp.nom)}"
 title="${esc(grp.nom)} — ${esc(libelleStatut(st))}">
 <span>${esc(grp.nom)}</span>
@@ -213,7 +213,7 @@ groupes.length > 1
 <button type="button"
 class="browser-tab browser-tab-all tab-status-${esc(stGlobal)} ${ongletActif === "__tous__" ? "active" : ""}"
 role="tab"
-aria-selected="${ongletActif === "__tous__" ? "true" : "false"}"
+aria-selected="${ongletActif === "__tous__" ? "true" : "false"}" tabindex="${ongletActif === "__tous__" ? "0" : "-1"}"
 data-tab="__tous__"
 title="Afficher tous les groupes">
 <span>Tous</span>
@@ -451,7 +451,7 @@ elIncidents.innerHTML = d.incidents
 <li class="incident-item">
 <span class="${dotClass(inc.statut)}"></span>
 <span class="incident-date">${esc(fmtHeure(inc.date_unix, true))}</span>
-<span class="incident-detail" title="${esc(inc.detail)}">${esc(inc.detail || libelleStatut(inc.statut))}</span>
+<span class="incident-detail">${esc(inc.detail || libelleStatut(inc.statut))}</span>
 </li>
 `
 )
@@ -535,4 +535,53 @@ fetch("/api/etat", { cache: "no-store" })
 .then(renderEtat)
 .catch(() => {});
 connecterSSE();
+})();
+
+// Accessibilité WCAG 2.1 AA : focus trap tiroir + restitution focus + graphe clavier
+(function loupeA11yDrawerInit() {
+  const drawer = document.getElementById("detail-drawer");
+  if (!drawer) return;
+  let prevFocus = null;
+  let wasOpen = false;
+  const sel = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  const isOpen = () =>
+    drawer.classList.contains("open") ||
+    drawer.classList.contains("ouvert") ||
+    drawer.getAttribute("aria-hidden") === "false";
+
+  const syncA11y = () => {
+    const open = isOpen();
+    if (open && !wasOpen) {
+      prevFocus = document.activeElement;
+      const first = drawer.querySelector(sel);
+      if (first) setTimeout(() => first.focus(), 20);
+    } else if (!open && wasOpen) {
+      if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
+      prevFocus = null;
+    }
+    wasOpen = open;
+    const svg = drawer.querySelector("svg");
+    if (svg && !svg.hasAttribute("tabindex")) {
+      svg.setAttribute("tabindex", "0");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "Graphique d'historique de latence (utilisez le tableau des indicateurs ci-dessus pour les valeurs exactes)");
+    }
+  };
+
+  new MutationObserver(syncA11y).observe(drawer, { attributes: true, childList: true, subtree: true });
+
+  drawer.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || !isOpen()) return;
+    const items = Array.from(drawer.querySelectorAll(sel)).filter((el) => el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
 })();

@@ -5,6 +5,7 @@ Loupe vise la conformité **WCAG 2.1 niveau AA** ainsi qu'une empreinte numériq
 ## Engagements d'accessibilité (WCAG 2.1 AA)
 
 * **Contrastes vérifiés automatiquement** : les 3 thèmes intégrés (`BoWiz`, `Sombre`, `Clair`) sont testés programmatiquement (`TestAccessibiliteContrasteWCAG`) pour garantir un ratio de contraste conforme sur les textes, badges et boutons.
+* **Navigation au clavier & focus** : piégeage du focus (`Tab` / `Shift+Tab`) dans le tiroir de détail et restitution du focus à la fermeture, *roving tabindex* sur les onglets, support `@media (prefers-reduced-motion: reduce)` et `color-scheme`.
 * **Navigation au clavier** : lien d'évitement (*Aller au contenu principal*), ordre de tabulation logique, fermeture des modales et tiroirs au clavier, états `:focus-visible` explicites.
 * **Sémantique HTML & lecteurs d'écran** : structure par repères (`<header>`, `<main>`, `<footer>`, `<section>`), attributs `aria-live="polite"` sur le bandeau d'état global et les alertes de maintenance, icônes décoratives masquées (`aria-hidden="true"`).
 * **Indépendance vis-à-vis de la couleur** : chaque état (`Opérationnel`, `Dégradé`, `Incident`, `Maintenance`) est systématiquement accompagné d'un libellé textuel explicite en plus de l'indicateur visuel.
