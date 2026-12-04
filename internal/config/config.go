@@ -42,7 +42,7 @@ type Groupe struct {
 type Sonde struct {
 	ID            string   `yaml:"-"`
 	Nom           string   `yaml:"nom"`
-	Type          string   `yaml:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls, systeme
+	Type          string   `yaml:"type"` // http, tcp, dns, adguard, docker, docker_conteneur, ping, tls, systeme, temperature
 	Cible         string   `yaml:"cible"`
 	URL           string   `yaml:"url"`
 	CodeAttendu   int      `yaml:"code_attendu"`
@@ -59,9 +59,11 @@ type Sonde struct {
 	MotDePasse    string   `yaml:"mot_de_passe"`
 	CheminProc    string   `yaml:"chemin_proc"`
 	CheminDisque  string   `yaml:"chemin_disque"`
+	CheminSys     string   `yaml:"chemin_sys"`
 	SeuilCPU      int      `yaml:"seuil_cpu"`
 	SeuilRAM      int      `yaml:"seuil_ram"`
 	SeuilDisque   int      `yaml:"seuil_disque"`
+	SeuilNVMe     int      `yaml:"seuil_nvme"`
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
