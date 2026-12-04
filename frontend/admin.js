@@ -409,7 +409,7 @@ async function chargerAgentsMeta() {
 
 function resoudreAgentId(s) {
   if (!s || typeof s !== "object") return "";
-  if (s.agent_id && String(s.agent_id).trim()) return String(s.agent_id).trim();
+  if (s.agent_id) return String(s.agent_id).trim();
   if (s.cible && String(s.cible).startsWith("agent:")) return String(s.cible).slice(6).trim();
   return String(s.id || "").trim();
 }
@@ -418,23 +418,14 @@ function badgeVersionAgent(s) {
   if (!s || s.type !== "agent") return "";
   try {
     const id = resoudreAgentId(s);
-    const rawAgents = (agentsMeta && agentsMeta.agents) || {};
-    const list = Array.isArray(rawAgents) ? rawAgents : Object.values(rawAgents);
-    const entry =
-      (!Array.isArray(rawAgents) && id && rawAgents[id]) ||
-      list.find((e) => e && ((e.Rapport && e.Rapport.agent_id === id) || e.agent_id === id)) ||
-      null;
-    const ver = String(
-      (entry && ((entry.Rapport && entry.Rapport.version) || entry.version)) || ""
-    ).trim();
-    if (!ver) {
-      return ' <span class="hint-text">(version non signalée)</span>';
-    }
-    const srvVer = String((agentsMeta && agentsMeta.version_serveur) || "").trim();
-    const outdated = srvVer && ver !== srvVer;
-    const cls = outdated ? "type-tag warn" : "type-tag";
-    const suffix = outdated ? ` · maj dispo (${esc(srvVer)})` : "";
-    return ` <span class="${cls}" title="Version remontée par l'agent">v${esc(ver)}${suffix}</span>`;
+    const raw = (agentsMeta && agentsMeta.agents) || {};
+    const list = Array.isArray(raw) ? raw : Object.values(raw);
+    const e = (!Array.isArray(raw) && id && raw[id]) || list.find((x) => x && ((x.Rapport && x.Rapport.agent_id === id) || x.agent_id === id));
+    const ver = String((e && ((e.Rapport && e.Rapport.version) || e.version)) || "").trim();
+    if (!ver) return ' <span class="hint-text">(version non signalée)</span>';
+    const srv = String((agentsMeta && agentsMeta.version_serveur) || "").trim();
+    const warn = srv && ver !== srv;
+    return ` <span class="${warn ? "type-tag warn" : "type-tag"}" title="Version agent">v${esc(ver)}${warn ? ` · maj (${esc(srv)})` : ""}</span>`;
   } catch (_) {
     return "";
   }
