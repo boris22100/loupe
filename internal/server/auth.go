@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/boris22100/loupe/internal/storage"
 )
 
 const nomCookieSession = "loupe_session"
@@ -32,11 +34,16 @@ type GestionnaireAuth struct {
 	userNom  string
 
 	mu         sync.Mutex
+	store      *storage.Store
 	sessions   map[string]sessionInfo
 	tentatives map[string]*tentativeIP
 }
 
 func NouvelAuthDepuisEnv() *GestionnaireAuth {
+	return NouvelAuthDepuisEnvAvecStore(nil)
+}
+
+func NouvelAuthDepuisEnvAvecStore(store *storage.Store) *GestionnaireAuth {
 	user := strings.TrimSpace(os.Getenv("LOUPE_ADMIN_USER"))
 	if user == "" {
 		user = "admin"
@@ -48,10 +55,16 @@ func NouvelAuthDepuisEnv() *GestionnaireAuth {
 		userHash:   sha256.Sum256([]byte(user)),
 		passHash:   sha256.Sum256([]byte(pass)),
 		userNom:    user,
+		store:      store,
 		sessions:   make(map[string]sessionInfo),
 		tentatives: make(map[string]*tentativeIP),
 	}
 	return g
+}
+
+func hashTokenSession(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 func (a *GestionnaireAuth) EstActif() bool {
@@ -175,9 +188,17 @@ func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse stri
 		return "", false
 	}
 	token := hex.EncodeToString(buf)
-	a.sessions[token] = sessionInfo{
-		utilisateur: a.userNom,
-		expire:      now.Add(24 * time.Hour),
+	expire := now.Add(24 * time.Hour)
+	if a.store != nil {
+		_ = a.store.PurgerSessionsExpirees(now)
+		if err := a.store.EnregistrerSession(hashTokenSession(token), a.userNom, expire); err != nil {
+			return "", false
+		}
+	} else {
+		a.sessions[token] = sessionInfo{
+			utilisateur: a.userNom,
+			expire:      expire,
+		}
 	}
 	return token, true
 }
@@ -196,9 +217,13 @@ func (a *GestionnaireAuth) PoserCookie(w http.ResponseWriter, r *http.Request, t
 
 func (a *GestionnaireAuth) EffacerCookie(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(nomCookieSession); err == nil && c.Value != "" {
-		a.mu.Lock()
-		delete(a.sessions, c.Value)
-		a.mu.Unlock()
+		if a.store != nil {
+			_ = a.store.SupprimerSession(hashTokenSession(c.Value))
+		} else {
+			a.mu.Lock()
+			delete(a.sessions, c.Value)
+			a.mu.Unlock()
+		}
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     nomCookieSession,
@@ -218,6 +243,13 @@ func (a *GestionnaireAuth) UtilisateurSession(r *http.Request) (string, bool) {
 	c, err := r.Cookie(nomCookieSession)
 	if err != nil || c.Value == "" {
 		return "", false
+	}
+	if a.store != nil {
+		user, ok, err := a.store.LireSession(hashTokenSession(c.Value), time.Now())
+		if err != nil || !ok {
+			return "", false
+		}
+		return user, true
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
