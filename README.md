@@ -240,21 +240,3 @@ Voir l'historique complet dans [CHANGELOG.md](CHANGELOG.md).
   curl -fsSL "https://github.com/boris22100/loupe/releases/latest/download/loupe-linux-${ARCH}" -o /tmp/loupe-new && \
   chmod +x /tmp/loupe-new && sudo mv /tmp/loupe-new /usr/local/bin/loupe && sudo systemctl restart loupe-agent
   ```
-
-### Accès privé & échappement des secrets
-
-* **`general.acces_prive: true`** : exige une session `/admin` authentifiée sur `/api/etat`, `/api/sonde` et `/api/flux` tout en laissant `/statut` et `/api/statut` accessibles selon la configuration publique.
-* **Échappement `$$`** : doubler le signe dollar (`$$`) dans la configuration pour conserver un `$` littéral sans expansion d'environnement.
-
-## Limites système et Docker Compose (`ulimits`)
-
-Sous forte charge ou avec de nombreuses sondes/connexions actives, le conteneur peut atteindre la limite par défaut de descripteurs de fichiers (`too many open files`). Ajoute `ulimits.nofile` sur le service `loupe` dans `docker-compose.yml` :
-
-```yaml
-services:
-  loupe:
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
-```
