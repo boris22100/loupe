@@ -175,3 +175,17 @@ func TestAccessibiliteContrasteWCAG(t *testing.T) {
 		}
 	}
 }
+
+func TestAucuneVersionEnDurDansFrontend(t *testing.T) {
+	reVersion := regexp.MustCompile(`(?i)\b(?:loupe\s+)?v[0-9]+\.[0-9]+\.[0-9]+\b`)
+	fichiers := []string{"index.html", "statut.html", "admin.html", "app.js", "statut.js", "admin.js", "style.css"}
+	for _, nom := range fichiers {
+		data, err := Fichiers.ReadFile(nom)
+		if err != nil {
+			continue
+		}
+		if match := reVersion.FindString(string(data)); match != "" {
+			t.Errorf("version en dur détectée dans frontend/%s : %q (utiliser {{VERSION}} injecté côté Go)", nom, match)
+		}
+	}
+}
