@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"github.com/boris22100/loupe/internal/version"
 	"context"
 	"encoding/json"
@@ -211,6 +212,18 @@ func servirFluxSSE(w http.ResponseWriter, r *http.Request, broker *Broker, initi
 	}
 }
 
+func servirHTMLVersionne(w http.ResponseWriter, nomFichier, msgErreur string) {
+	data, err := fs.ReadFile(frontend.Fichiers, nomFichier)
+	if err != nil {
+		http.Error(w, msgErreur, http.StatusInternalServerError)
+		return
+	}
+	data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version.Version))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
 func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker, configPath string) http.Handler {
 	mux := http.NewServeMux()
 	auth := NouvelAuthDepuisEnvAvecStore(moteur.Store())
@@ -332,14 +345,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			http.NotFound(w, r)
 			return
 		}
-		data, err := fs.ReadFile(frontend.Fichiers, "statut.html")
-		if err != nil {
-			http.Error(w, "page statut introuvable", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(data)
+		servirHTMLVersionne(w, "statut.html", "page statut introuvable")
 	}
 	mux.HandleFunc("/statut", serveStatutHTML)
 	mux.HandleFunc("/statut/", serveStatutHTML)
@@ -615,19 +621,19 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	})
 
 	serveAdminHTML := func(w http.ResponseWriter, r *http.Request) {
-		data, err := fs.ReadFile(frontend.Fichiers, "admin.html")
-		if err != nil {
-			http.Error(w, "page admin introuvable", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(data)
+		servirHTMLVersionne(w, "admin.html", "page admin introuvable")
 	}
 	mux.HandleFunc("/admin", serveAdminHTML)
 	mux.HandleFunc("/admin/", serveAdminHTML)
 
-	mux.Handle("/", http.FileServer(http.FS(frontend.Fichiers)))
+	fileServer := http.FileServer(http.FS(frontend.Fichiers))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			servirHTMLVersionne(w, "index.html", "page d'accueil introuvable")
+			return
+		}
+		fileServer.ServeHTTP(w, r)
+	})
 	statutHosts := chargerHotesStatut()
 	if len(statutHosts) > 0 {
 		log.Printf("Domaine(s) dédié(s) page publique (/statut) : %s", strings.TrimSpace(os.Getenv("LOUPE_STATUT_HOST")))
