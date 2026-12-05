@@ -59,6 +59,14 @@ func (s *Store) RelevesDepuis(ctx context.Context, sondeID string, depuis time.T
 	for i, j := 0, len(points)-1; i < j; i, j = i+1, j-1 {
 		points[i], points[j] = points[j], points[i]
 	}
+	avantUnix := time.Now().Unix() + 1
+	if len(points) > 0 {
+		avantUnix = points[0].DateUnix
+	}
+	horaires, err := s.relevesHorairesEntre(ctx, sondeID, depuis.Unix(), avantUnix)
+	if err == nil && len(horaires) > 0 {
+		points = append(horaires, points...)
+	}
 	return points, nil
 }
 

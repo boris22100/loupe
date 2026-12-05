@@ -104,3 +104,57 @@ func TestStorageSessionsCycleComplet(t *testing.T) {
 		t.Fatal("session toujours présente après suppression")
 	}
 }
+
+func TestStorageRollupHoraireEtRetention(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "rollup.db")
+	s, err := Ouvrir(dbPath)
+	if err != nil {
+		t.Fatalf("Ouvrir: %v", err)
+	}
+	defer s.Fermer()
+
+	now := time.Now().Truncate(time.Hour)
+	j10 := now.Add(-10 * 24 * time.Hour) // dans la rétention 30j, hors bruts 7j -> doit être agrégé
+	j40 := now.Add(-40 * 24 * time.Hour) // hors rétention 30j -> doit être purgé
+	j1 := now.Add(-1 * time.Hour)        // récent -> reste brut
+
+	for _, r := range []Releve{
+		{SondeID: "api-1", Statut: "ok", LatenceMs: 20, Date: j40},
+		{SondeID: "api-1", Statut: "ok", LatenceMs: 10, Date: j10.Add(5 * time.Minute)},
+		{SondeID: "api-1", Statut: "degrade", LatenceMs: 50, Date: j10.Add(20 * time.Minute)},
+		{SondeID: "api-1", Statut: "ok", LatenceMs: 30, Date: j10.Add(40 * time.Minute)},
+		{SondeID: "api-1", Statut: "ok", LatenceMs: 15, Date: j1},
+	} {
+		if err := s.Enregistrer(r); err != nil {
+			t.Fatalf("Enregistrer: %v", err)
+		}
+	}
+
+	if err := s.PurgerAvecRetention(30); err != nil {
+		t.Fatalf("PurgerAvecRetention: %v", err)
+	}
+
+	// RelevesDepuis sur 30 jours doit renvoyer 1 point agrégé (j10, moy=30ms, statut=degrade) + 1 point brut (j1)
+	pts, err := s.RelevesDepuis(context.Background(), "api-1", now.Add(-30*24*time.Hour))
+	if err != nil {
+		t.Fatalf("RelevesDepuis: %v", err)
+	}
+	if len(pts) != 2 {
+		t.Fatalf("attendu 2 points (1 agrégé + 1 brut), reçu %d : %+v", len(pts), pts)
+	}
+	if pts[0].Statut != "degrade" || pts[0].LatenceMs != 30 {
+		t.Fatalf("agrégat horaire inattendu : %+v", pts[0])
+	}
+	if pts[1].Statut != "ok" || pts[1].LatenceMs != 15 {
+		t.Fatalf("point brut inattendu : %+v", pts[1])
+	}
+
+	// Vérifier que j40 a bien été purgé des agrégats
+	pts60, err := s.RelevesDepuis(context.Background(), "api-1", now.Add(-60*24*time.Hour))
+	if err != nil {
+		t.Fatalf("RelevesDepuis 60j: %v", err)
+	}
+	if len(pts60) != 2 {
+		t.Fatalf("le point de 40j aurait dû être purgé, reçu %d points", len(pts60))
+	}
+}
