@@ -633,6 +633,28 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		ecrireJSON(w, http.StatusOK, res)
 	})
 
+	mux.HandleFunc("/api/incidents", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if !exigerAccesPrive(w, r) {
+			return
+		}
+		limite := 50
+		if raw := strings.TrimSpace(r.URL.Query().Get("limite")); raw != "" {
+			if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+				limite = n
+			}
+		}
+		liste, err := moteur.Store().ListerIncidents(r.Context(), limite)
+		if err != nil {
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "lecture incidents impossible"})
+			return
+		}
+		ecrireJSON(w, http.StatusOK, map[string]any{"incidents": liste})
+	})
+
 	mux.HandleFunc("/api/admin/backup", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)

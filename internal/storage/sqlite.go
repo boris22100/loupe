@@ -70,6 +70,18 @@ func Ouvrir(chemin string) (*Store, error) {
 		PRIMARY KEY (sonde_id, heure_unix)
 	);
 	CREATE INDEX IF NOT EXISTS idx_releves_horaires_sonde_date ON releves_horaires(sonde_id, heure_unix DESC);
+	CREATE TABLE IF NOT EXISTS incidents (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		sonde_id TEXT NOT NULL,
+		sonde_nom TEXT NOT NULL,
+		groupe TEXT NOT NULL,
+		statut TEXT NOT NULL,
+		motif TEXT NOT NULL DEFAULT '',
+		debut_unix INTEGER NOT NULL,
+		fin_unix INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS idx_incidents_sonde_ouvert ON incidents(sonde_id, fin_unix);
+	CREATE INDEX IF NOT EXISTS idx_incidents_debut ON incidents(debut_unix DESC);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
