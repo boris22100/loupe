@@ -1,6 +1,10 @@
 
 services:
   loupe:
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     image: ghcr.io/boris22100/loupe:latest
     container_name: loupe
     extra_hosts:
@@ -21,6 +25,8 @@ services:
       - "999"
     environment:
       - TZ=Europe/Paris
+      - LOUPE_ADMIN_USER=boris
+      - LOUPE_ADMIN_PASS=Picounou@22690
     networks:
       - proxy-net
 
