@@ -1,0 +1,13 @@
+services:
+  loupe:
+    image: ghcr.io/boris22100/loupe:latest
+    container_name: loupe
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "127.0.0.1:8070:8080"
+    volumes:
+      - ./config:/app/config
