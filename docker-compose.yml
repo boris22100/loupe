@@ -26,7 +26,7 @@ services:
     environment:
       - TZ=Europe/Paris
       - LOUPE_ADMIN_USER=boris
-      - LOUPE_ADMIN_PASS=Picounou@22690
+      - LOUPE_ADMIN_PASS=
     networks:
       - proxy-net
 
