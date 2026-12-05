@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boris22100/loupe/internal/agent"
 	"github.com/boris22100/loupe/internal/alert"
 	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/probe"
@@ -151,6 +152,28 @@ func (m *Moteur) VerifierAgent(agentID, secret string) bool {
 			}
 			refHash := sha256.Sum256([]byte(s.AgentSecret))
 			if subtle.ConstantTimeCompare(sHash[:], refHash[:]) == 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (m *Moteur) VerifierAgentHMAC(agentID, tsHeader, sigHeader string, body []byte, now time.Time) bool {
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return false
+	}
+	cfg := m.configActuelle()
+	for _, g := range cfg.Groupes {
+		for _, s := range g.Sondes {
+			if s.Type != "agent" {
+				continue
+			}
+			if strings.TrimSpace(s.AgentID) != agentID || s.AgentSecret == "" {
+				continue
+			}
+			if agent.VerifierSignature(s.AgentSecret, tsHeader, sigHeader, body, now) {
 				return true
 			}
 		}
