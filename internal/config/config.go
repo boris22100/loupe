@@ -28,7 +28,18 @@ type General struct {
 	Intervalle string `yaml:"intervalle" json:"intervalle"`
 	Fuseau     string `yaml:"fuseau,omitempty" json:"fuseau"`
 	Theme      string `yaml:"theme,omitempty" json:"theme"`
-	AccesPrive bool   `yaml:"acces_prive,omitempty" json:"acces_prive"`
+	AccesPrive     bool   `yaml:"acces_prive,omitempty" json:"acces_prive"`
+	RetentionJours int    `yaml:"retention_jours,omitempty" json:"retention_jours"`
+}
+
+func (g General) RetentionEffective() int {
+	if g.RetentionJours <= 0 {
+		return 30
+	}
+	if g.RetentionJours > 365 {
+		return 365
+	}
+	return g.RetentionJours
 }
 
 type OptionsStatutPublic struct {

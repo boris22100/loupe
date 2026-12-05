@@ -344,7 +344,7 @@ func (m *Moteur) Demarrer(ctx context.Context) {
 			m.balayer(ctx)
 		case <-purgeTicker.C:
 			if m.store != nil {
-				if err := m.store.Purger(7); err != nil {
+				if err := m.store.PurgerAvecRetention(m.ConfigCourante().General.RetentionEffective()); err != nil {
 					log.Printf("purge sqlite : %v", err)
 				}
 			}
