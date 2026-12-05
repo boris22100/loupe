@@ -31,8 +31,12 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@latest
           staticcheck ./...
 
-      - name: Lancer la suite de tests Go
-        run: CGO_ENABLED=0 go test -v -count=1 ./...
+      - name: Lancer la suite de tests Go (-race + couverture)
+        run: |
+          CGO_ENABLED=1 go test -race -v -count=1 -coverprofile=coverage.out ./...
+          TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%", "", $3); print $3}')
+          echo "Couverture globale : ${TOTAL}%"
+          awk -v cov="$TOTAL" -v min="25.0" 'BEGIN { if (cov + 0 < min + 0) { printf "ÉCHEC : couverture %.1f%% < seuil minimal %.1f%%\n", cov, min; exit 1 } }'
 
       - name: Vérifier les vulnérabilités Go (govulncheck)
         run: |
