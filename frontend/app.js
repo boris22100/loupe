@@ -166,8 +166,10 @@ return `
 function renderVueOnglets(etat) {
 const groupes = etat.groupes || [];
 if (groupes.length === 0) {
+const elMainPanel = document.getElementById("main-content");
+if (elMainPanel) elMainPanel.setAttribute("aria-labelledby", "tab-empty");
 elGroupTabs.innerHTML = `
-<button type="button" class="browser-tab active tab-status-vide" role="tab" aria-selected="true">
+<button type="button" id="tab-empty" class="browser-tab active tab-status-vide" role="tab" aria-selected="true" aria-controls="main-content">
 <span>Non configuré</span>
 <span class="tab-badge vide"><span class="tab-badge-dot"></span>0</span>
 </button>
@@ -186,16 +188,21 @@ ongletActif = groupes[0].nom;
 }
 const totalGlobal = (etat.total_ok || 0) + (etat.total_degrade || 0) + (etat.total_erreur || 0);
 const stGlobal = totalGlobal === 0 ? "vide" : (etat.statut_global || "ok");
+let activeTabId = "tab-all";
 const tabsHtml = groupes
-.map((grp) => {
+.map((grp, idx) => {
 const st = statutGroupe(grp);
 const actif = ongletActif === grp.nom;
+const tabId = `tab-grp-${idx}`;
+if (actif) activeTabId = tabId;
 const badgeTexte = grp.total === 0 ? "Vide" : `${grp.ok}/${grp.total}`;
 return `
 <button type="button"
+id="${tabId}"
 class="browser-tab tab-status-${esc(st)} ${actif ? "active" : ""}"
 role="tab"
 aria-selected="${actif ? "true" : "false"}" tabindex="${actif ? "0" : "-1"}"
+aria-controls="main-content"
 data-tab="${esc(grp.nom)}"
 title="${esc(grp.nom)} — ${esc(libelleStatut(st))}">
 <span>${esc(grp.nom)}</span>
@@ -210,9 +217,11 @@ const allTabHtml =
 groupes.length > 1
 ? `
 <button type="button"
+id="tab-all"
 class="browser-tab browser-tab-all tab-status-${esc(stGlobal)} ${ongletActif === "__tous__" ? "active" : ""}"
 role="tab"
 aria-selected="${ongletActif === "__tous__" ? "true" : "false"}" tabindex="${ongletActif === "__tous__" ? "0" : "-1"}"
+aria-controls="main-content"
 data-tab="__tous__"
 title="Afficher tous les groupes">
 <span>Tous</span>
@@ -223,6 +232,8 @@ title="Afficher tous les groupes">
 `
 : "";
 elGroupTabs.innerHTML = tabsHtml + allTabHtml;
+const elMainPanel = document.getElementById("main-content");
+if (elMainPanel) elMainPanel.setAttribute("aria-labelledby", activeTabId);
 if (ongletActif === "__tous__") {
 elGroupes.innerHTML = `
 <div class="groupes-stack">

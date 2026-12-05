@@ -397,14 +397,14 @@
         </div>
         <div class="ag-bar">
           <div class="period-switch" role="tablist" aria-label="Mode de déploiement">
-            <button type="button" class="period-btn active" data-ag-tab="compose">Docker Compose</button>
-            <button type="button" class="period-btn" data-ag-tab="systemd">Service systemd</button>
-            <button type="button" class="period-btn" data-ag-tab="run">Docker Run</button>
+            <button type="button" id="ag-tab-compose" class="period-btn active" role="tab" aria-selected="true" tabindex="0" aria-controls="ag-panel" data-ag-tab="compose">Docker Compose</button>
+            <button type="button" id="ag-tab-systemd" class="period-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="ag-panel" data-ag-tab="systemd">Service systemd</button>
+            <button type="button" id="ag-tab-run" class="period-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="ag-panel" data-ag-tab="run">Docker Run</button>
           </div>
           <label class="check-field"><input id="ag-docker" type="checkbox" checked> Inclure Docker</label>
         </div>
         <p class="hint-text" style="margin:0;">Si Loupe est derrière le SSO Pangolin, ajoute une règle <code>allow</code> sur le chemin <code>/api/agent/push</code> (protégé par secret individuel).</p>
-        <pre class="code-box"><code id="ag-snippet"></code></pre>
+        <pre id="ag-panel" class="code-box" role="tabpanel" aria-labelledby="ag-tab-compose" tabindex="0"><code id="ag-snippet"></code></pre>
         <div class="modal-actions modal-actions-split">
           <span id="ag-copy-msg" class="save-feedback"></span>
           <div class="save-actions">
