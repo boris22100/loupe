@@ -189,3 +189,27 @@ func TestAucuneVersionEnDurDansFrontend(t *testing.T) {
 		}
 	}
 }
+
+func TestAriaOnglets(t *testing.T) {
+	checks := []struct {
+		fichier string
+		requis  []string
+	}{
+		{"index.html", []string{`id="main-content"`, `role="tabpanel"`}},
+		{"app.js", []string{`aria-controls="main-content"`, `setAttribute("aria-labelledby"`}},
+		{"admin.html", []string{`role="tab"`, `aria-controls="ag-panel"`, `id="ag-panel"`, `role="tabpanel"`, `aria-labelledby="ag-tab-compose"`}},
+		{"admin.js", []string{`setAttribute("aria-selected"`, `setAttribute("aria-labelledby"`}},
+	}
+	for _, c := range checks {
+		data, err := Fichiers.ReadFile(c.fichier)
+		if err != nil {
+			t.Fatalf("lecture frontend/%s : %v", c.fichier, err)
+		}
+		contenu := string(data)
+		for _, r := range c.requis {
+			if !strings.Contains(contenu, r) {
+				t.Errorf("attribut ARIA manquant dans frontend/%s : %s", c.fichier, r)
+			}
+		}
+	}
+}

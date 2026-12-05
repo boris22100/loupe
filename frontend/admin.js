@@ -1063,11 +1063,33 @@ agCourant = null;
 elAgBackdrop.classList.add("hidden");
 elAgBackdrop.setAttribute("aria-hidden", "true");
 }
-agTabBtns.forEach((b) => b.addEventListener("click", () => {
-agTabActif = b.dataset.agTab;
-agTabBtns.forEach((x) => x.classList.toggle("active", x === b));
+const elAgPanel = document.getElementById("ag-panel");
+function activerOngletAgent(btn) {
+agTabActif = btn.dataset.agTab;
+agTabBtns.forEach((x) => {
+const sel = x === btn;
+x.classList.toggle("active", sel);
+x.setAttribute("aria-selected", sel ? "true" : "false");
+x.setAttribute("tabindex", sel ? "0" : "-1");
+});
+if (elAgPanel && btn.id) elAgPanel.setAttribute("aria-labelledby", btn.id);
 genererSnippetAgent();
-}));
+}
+agTabBtns.forEach((b, idx) => {
+b.addEventListener("click", () => activerOngletAgent(b));
+b.addEventListener("keydown", (e) => {
+let cible = -1;
+if (e.key === "ArrowRight") cible = (idx + 1) % agTabBtns.length;
+else if (e.key === "ArrowLeft") cible = (idx - 1 + agTabBtns.length) % agTabBtns.length;
+else if (e.key === "Home") cible = 0;
+else if (e.key === "End") cible = agTabBtns.length - 1;
+if (cible >= 0) {
+e.preventDefault();
+agTabBtns[cible].focus();
+activerOngletAgent(agTabBtns[cible]);
+}
+});
+});
 [elAgEndpoint, elAgInterval, elAgArch, elAgDocker].forEach((el) => el.addEventListener("input", genererSnippetAgent));
 elAgClose.addEventListener("click", fermerModalAgent);
 elAgClose2.addEventListener("click", fermerModalAgent);
