@@ -420,7 +420,9 @@ func Demarrer(ctx context.Context) error {
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+secret)
+		ts := time.Now().Unix()
+		req.Header.Set("X-Agent-Timestamp", strconv.FormatInt(ts, 10))
+		req.Header.Set("X-Agent-Signature", SignerRequete(secret, ts, body))
 		req.Header.Set("X-Agent-Id", agentID)
 		req.Header.Set("User-Agent", "Loupe-Agent/" + version.Version)
 

@@ -294,8 +294,13 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 			return
 		}
+		rawBody, err := io.ReadAll(io.LimitReader(r.Body, 32<<10))
+		if err != nil {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "lecture payload agent impossible"})
+			return
+		}
 		var rep agent.RapportAgent
-		if err := json.NewDecoder(io.LimitReader(r.Body, 32<<10)).Decode(&rep); err != nil {
+		if err := json.Unmarshal(rawBody, &rep); err != nil {
 			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "payload agent invalide"})
 			return
 		}
@@ -303,14 +308,22 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		if agentID == "" {
 			agentID = strings.TrimSpace(rep.AgentID)
 		}
-		secret := ""
-		authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
-		if strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
-			secret = strings.TrimSpace(authHdr[7:])
+		tsHdr := strings.TrimSpace(r.Header.Get("X-Agent-Timestamp"))
+		sigHdr := strings.TrimSpace(r.Header.Get("X-Agent-Signature"))
+		var autorise bool
+		if tsHdr != "" || sigHdr != "" {
+			autorise = moteur.VerifierAgentHMAC(agentID, tsHdr, sigHdr, rawBody, time.Now())
 		} else {
-			secret = strings.TrimSpace(r.Header.Get("X-Agent-Secret"))
+			secret := ""
+			authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
+			if strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
+				secret = strings.TrimSpace(authHdr[7:])
+			} else {
+				secret = strings.TrimSpace(r.Header.Get("X-Agent-Secret"))
+			}
+			autorise = moteur.VerifierAgent(agentID, secret)
 		}
-		if !moteur.VerifierAgent(agentID, secret) {
+		if !autorise {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Agent non autorisé."})
 			return
 		}
