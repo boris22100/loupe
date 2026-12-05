@@ -1,0 +1,15 @@
+general:
+  nom: Loupe
+  sous_titre: Surveillance d'infrastructure
+  intervalle: 30s
+  theme: sombre
+  fuseau: Europe/Paris
+
+groupes:
+  - nom: INFRASTRUCTURE
+    sondes:
+      - id: web-exemple
+        nom: Service HTTP Exemple
+        type: http
+        url: https://example.org/health
+        publique: true
