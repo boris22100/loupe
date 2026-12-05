@@ -12,3 +12,4 @@ dist/
 __pycache__/
 .venv/
 bin/
+docker-compose.yml
