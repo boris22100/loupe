@@ -3,6 +3,19 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.0] - 2026-12-06
+
+### Ajouté
+- **Rétention configurable et agrégation horaire SQLite** : nouveau paramètre `general.retention_jours` (défaut `30`, borné `1..365`), conservation haute résolution sur 7 jours puis agrégation horaire automatique (`min`/`moy`/`max` et pire statut) dans `releves_horaires`.
+- **Authentification agent HMAC-SHA256 anti-rejeu** : signature des pushs via `X-Agent-Timestamp` et `X-Agent-Signature` (fenêtre ±5 min), rétrocompatible `Bearer` pour les agents `0.7.x`.
+- **Sauvegarde à chaud (`GET /api/admin/backup`)** : export authentifié en `.tar.gz` contenant `loupe.yml` et un snapshot SQLite cohérent généré via `VACUUM INTO`.
+- **Journal des incidents (`GET /api/incidents`)** : suivi automatique des transitions `ok` ↔ `degrade`/`erreur` dans SQLite (ouverture, escalade, résolution et durée).
+
+### Amélioré
+- **Versioning centralisé** : injection dynamique de `version.Version` côté Go dans le HTML servi, avec contrôle qualité anti-version en dur.
+- **Accessibilité ARIA** : ajout de `aria-controls`, `aria-labelledby`, `role="tab"`/`role="tabpanel"` et navigation clavier sur les onglets, tout en respectant le budget Green IT.
+- **CI/CD** : activation de `go test -race` et d'un seuil minimal bloquant de couverture de code dans GitHub Actions.
+
 ## [0.7.4] - 2026-12-04
 
 ### Administration & Agents
