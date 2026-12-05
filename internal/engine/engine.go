@@ -412,14 +412,16 @@ func (m *Moteur) balayer(ctx context.Context) {
 				res := probe.Executer(pCtx, s)
 				var hist []string
 				if m.store != nil {
+					now := time.Now()
 					_ = m.store.Enregistrer(storage.Releve{
 						SondeID:   s.ID,
 						Statut:    res.Statut,
 						LatenceMs: res.LatenceMs,
 						Detail:    res.Detail,
 						Valeur:    res.Valeur,
-						Date:      time.Now(),
+						Date:      now,
 					})
+					_ = m.store.SuivreIncident(s.ID, s.Nom, nomGroupe, res.Statut, res.Detail, now)
 					hist, _ = m.store.Historique(s.ID, 16)
 				}
 				if !silencieux {

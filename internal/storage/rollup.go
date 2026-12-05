@@ -63,6 +63,9 @@ func (s *Store) PurgerAvecRetention(retentionJours int) error {
 	if _, err := s.db.Exec(`DELETE FROM releves_horaires WHERE heure_unix < ?`, limiteRetention); err != nil {
 		return fmt.Errorf("purge releves_horaires : %w", err)
 	}
+	if _, err := s.db.Exec(`DELETE FROM incidents WHERE fin_unix > 0 AND fin_unix < ?`, limiteRetention); err != nil {
+		return fmt.Errorf("purge incidents : %w", err)
+	}
 	return nil
 }
 
