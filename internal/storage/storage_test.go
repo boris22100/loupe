@@ -158,3 +158,32 @@ func TestStorageRollupHoraireEtRetention(t *testing.T) {
 		t.Fatalf("le point de 40j aurait dû être purgé, reçu %d points", len(pts60))
 	}
 }
+
+func TestStorageSauvegarderVers(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Ouvrir(filepath.Join(dir, "source.db"))
+	if err != nil {
+		t.Fatalf("Ouvrir source: %v", err)
+	}
+	defer s.Fermer()
+
+	if err := s.Enregistrer(Releve{SondeID: "backup-1", Statut: "ok", LatenceMs: 42, Date: time.Now()}); err != nil {
+		t.Fatalf("Enregistrer: %v", err)
+	}
+
+	snapPath := filepath.Join(dir, "snapshot.db")
+	if err := s.SauvegarderVers(context.Background(), snapPath); err != nil {
+		t.Fatalf("SauvegarderVers: %v", err)
+	}
+
+	sSnap, err := Ouvrir(snapPath)
+	if err != nil {
+		t.Fatalf("Ouvrir snapshot: %v", err)
+	}
+	defer sSnap.Fermer()
+
+	hist, err := sSnap.Historique("backup-1", 5)
+	if err != nil || len(hist) != 1 || hist[0] != "ok" {
+		t.Fatalf("snapshot incomplet : hist=%v err=%v", hist, err)
+	}
+}

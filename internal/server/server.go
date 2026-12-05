@@ -633,6 +633,18 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		ecrireJSON(w, http.StatusOK, res)
 	})
 
+	mux.HandleFunc("/api/admin/backup", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if _, ok := auth.UtilisateurSession(r); !auth.EstActif() || !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification administrateur requise."})
+			return
+		}
+		servirArchiveBackup(w, r, configPath, moteur.Store())
+	})
+
 	serveAdminHTML := func(w http.ResponseWriter, r *http.Request) {
 		servirHTMLVersionne(w, "admin.html", "page admin introuvable")
 	}
