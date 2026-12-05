@@ -20,11 +20,11 @@ type PointReleve struct {
 func (s *Store) RelevesDepuis(ctx context.Context, sondeID string, depuis time.Time) ([]PointReleve, error) {
 	const query = `SELECT horodatage, statut, latence_ms, COALESCE(detail, ''), COALESCE(valeur, '')
 		FROM releves
-		WHERE sonde_id = ?
+		WHERE sonde_id = ? AND horodatage >= ?
 		ORDER BY rowid DESC
 		LIMIT 25000`
 
-	rows, err := s.db.QueryContext(ctx, query, sondeID)
+	rows, err := s.db.QueryContext(ctx, query, sondeID, depuis.Unix())
 	if err != nil {
 		return nil, fmt.Errorf("lecture historique %s : %w", sondeID, err)
 	}

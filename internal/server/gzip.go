@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"sync"
+
+	"github.com/boris22100/loupe/internal/version"
 )
 
 var gzipPool = sync.Pool{
@@ -37,15 +39,21 @@ func avecCompressionEtCache(next http.Handler) http.Handler {
 		ext := strings.ToLower(path.Ext(r.URL.Path))
 		switch ext {
 		case ".css", ".js", ".svg", ".ico":
-			w.Header().Set("Cache-Control", "public, max-age=86400")
+			etag := `"` + version.Version + `"`
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Cache-Control", "public, no-cache")
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
 		case ".html", "":
 			if !strings.HasPrefix(r.URL.Path, "/api/") {
 				w.Header().Set("Cache-Control", "no-store")
 			}
 		}
 
-		// Ne jamais compresser le flux SSE temps réel
-		if r.URL.Path == "/api/flux" || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		// Ne jamais compresser les flux SSE temps réel (/api/flux, /api/statut/flux)
+		if strings.HasSuffix(r.URL.Path, "/flux") || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 			next.ServeHTTP(w, r)
 			return
 		}
