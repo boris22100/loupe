@@ -213,7 +213,7 @@ func servirFluxSSE(w http.ResponseWriter, r *http.Request, broker *Broker, initi
 
 func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker, configPath string) http.Handler {
 	mux := http.NewServeMux()
-	auth := NouvelAuthDepuisEnv()
+	auth := NouvelAuthDepuisEnvAvecStore(moteur.Store())
 	if !auth.EstActif() {
 		log.Println("Administration désactivée : définir LOUPE_ADMIN_PASS dans .env pour activer /admin")
 	}

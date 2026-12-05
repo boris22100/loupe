@@ -489,3 +489,10 @@ func (m *Moteur) balayer(ctx context.Context) {
 		m.onUpdate(nouvelEtat)
 	}
 }
+
+func (m *Moteur) Store() *storage.Store {
+	if m == nil {
+		return nil
+	}
+	return m.store
+}

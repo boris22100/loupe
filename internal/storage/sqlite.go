@@ -52,6 +52,12 @@ func Ouvrir(chemin string) (*Store, error) {
 		horodatage INTEGER NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_releves_sonde_date ON releves(sonde_id, horodatage DESC);
+	CREATE TABLE IF NOT EXISTS sessions (
+		token_hash TEXT PRIMARY KEY,
+		utilisateur TEXT NOT NULL,
+		expire_unix INTEGER NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_sessions_expire ON sessions(expire_unix);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
