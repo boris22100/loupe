@@ -25,8 +25,8 @@ services:
       - "999"
     environment:
       - TZ=Europe/Paris
-      - LOUPE_ADMIN_USER=boris
-      - LOUPE_ADMIN_PASS=
+      - LOUPE_ADMIN_USER=admin
+      - LOUPE_ADMIN_PASS=password
     networks:
       - proxy-net
 
