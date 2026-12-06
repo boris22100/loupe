@@ -8,50 +8,36 @@ Tableau de bord d'observabilité léger, auto-hébergé et en français. Compil�
 
 ## Fonctionnalités
 
-* **11 types de sondes natives** : **Pangolin** (double vérification externe + cible interne), HTTP/HTTPS (avec contrôle TLS), TCP, Ping ICMP sans privilèges `root`, certificat TLS seul, DNS, API AdGuard Home, Docker global et par conteneur, métriques système hôte (CPU, RAM, disque, uptime) et températures matérielles (CPU, NVMe).
+* **12 types de sondes natives** : **Pangolin** (double vérification externe + cible interne), HTTP/HTTPS (avec contrôle TLS), TCP, Ping ICMP sans privilèges `root`, certificat TLS seul, DNS, API AdGuard Home, Docker global et par conteneur, métriques système hôte (CPU, RAM, disque, uptime), températures matérielles (CPU, NVMe) et **Agent Push** multi-nœuds.
 * **Import Blueprint Pangolin** : extraction directe depuis `blueprints.yaml` dans `/admin`, filtrage par site Pangolin, gestion du SSO, tolérance TLS auto-signé en interne et dédoublonnage automatique.
-* **Temps réel & historique** : diffusion via Server-Sent Events (`/api/flux`), stockage SQLite WAL avec rétention glissante de 7 jours, tiroir détaillé au clic sur chaque sonde (disponibilité, latence moyenne/P95/min/max, graphique SVG interactif 6 h / 24 h / 7 j et journal des transitions).
-* **Onglets de groupes** : navigation par onglets façon navigateur avec badges d'état (vert, orange, rouge, gris si vide) et vue globale **Tous**.
-* **Administration sécurisée (`/admin`)** : authentification par session `HttpOnly` avec protection anti-brute-force, ajout/édition manuelle, test immédiat d'une sonde avant sauvegarde, import en masse (`.txt`/`.csv` ou copier-coller) et export/import YAML complet.
-* **Rechargement à chaud** : toute modification de `config/loupe.yml` est appliquée automatiquement sous 3 secondes (empreinte SHA-256 ou signal `SIGHUP`) sans redémarrer le conteneur.
-* **Thèmes** : **BoWiz** (par défaut), **Sombre** et **Clair**.
-* **Alertes** : webhooks natifs Mattermost, Discord, ntfy et webhook JSON générique, avec confirmation sur *N* échecs consécutifs et notification de rétablissement.
+* **Temps réel, historique & incidents** : diffusion via Server-Sent Events (`/api/flux`), stockage SQLite WAL avec rétention configurable (`general.retention_jours`, 30 j par défaut, 1..365 j), haute résolution sur 7 j puis agrégation horaire automatique (`min`/`moy`/`max`), tiroir détaillé au clic et journal des incidents (`GET /api/incidents`).
+* **Onglets de groupes** : navigation par onglets accessible (ARIA + clavier) avec badges d'état et vue globale **Tous**.
+* **Administration sécurisée (`/admin`)** : authentification par session `HttpOnly` anti-brute-force, ajout/édition, test immédiat avant sauvegarde, import en masse, export/import YAML et sauvegarde à chaud `.tar.gz` (`GET /api/admin/backup` : `loupe.yml` + snapshot SQLite via `VACUUM INTO`).
+* **Rechargement à chaud** : toute modification de `config/loupe.yml` est appliquée automatiquement sous 3 secondes (empreinte SHA-256 ou `SIGHUP`) sans redémarrer le conteneur.
+* **Thèmes & Alertes** : thèmes **BoWiz** (défaut), **Sombre** et **Clair** ; webhooks natifs Mattermost, Discord, ntfy et JSON générique avec confirmation sur *N* échecs et notification de rétablissement.
 
 ---
 
 ## Démarrage rapide (Docker Compose)
 
-1. **Préparer les fichiers de configuration :**
+1. **Préparer les fichiers et permissions (`UID 1000`) :**
 
 ```bash
 cp .env.example .env
 cp config/loupe.example.yml config/loupe.yml
 mkdir -p data
-```
-
-2. **Ajuster les permissions pour l'utilisateur du conteneur (`UID 1000`) :**
-
-```bash
 sudo chown -R 1000:1000 data config
 ```
 
-3. **Adapter le GID Docker (si tu utilises les sondes `docker` ou `docker_conteneur`) :**
+2. **Adapter le GID Docker** (si tu utilises les sondes `docker` ou `docker_conteneur`) : récupère `getent group docker | cut -d: -f3` et renseigne-le dans `group_add:`.
 
-Récupère le GID du groupe `docker` sur l'hôte :
-
-```bash
-getent group docker | cut -d: -f3
-```
-
-Renseigne cette valeur dans `group_add:` de `docker-compose.yml`.
-
-4. **Lancer le conteneur :**
+3. **Lancer le conteneur :**
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-Exemple minimal de `docker-compose.yml` avec l'image GHCR multi-architecture (`linux/amd64`, `linux/arm64`) :
+Exemple minimal de `docker-compose.yml` (`linux/amd64`, `linux/arm64`) :
 
 ```yaml
 services:
@@ -80,53 +66,26 @@ services:
 
 ## Intégration Pangolin (`blueprints.yaml`)
 
-Loupe peut importer l'ensemble de tes ressources exposées par **Pangolin** afin de contrôler simultanément leur disponibilité publique (`https://domaine` + certificat TLS) et la santé de leur cible interne (conteneur Docker sur `proxy-net` ou IP:port LAN).
+Loupe peut importer tes ressources **Pangolin** pour contrôler simultanément leur disponibilité publique (`https://domaine` + TLS) et la santé de leur cible interne.
 
-1. **Extraire le blueprint sur le serveur hébergeant Pangolin :**
-
-```bash
-docker exec pangolin pangctl export-blueprints > blueprints.yaml
-```
-
-*(Adapte `pangolin` si ton conteneur porte un autre nom.)*
-
-2. **Importer dans Loupe (`/admin`) :**
-   * Ouvre **Administration → Import Blueprint Pangolin (`blueprints.yaml`)**.
-   * Charge le fichier `blueprints.yaml` (ou colle son contenu puis clique sur **Analyser le YAML**).
-   * Filtre si besoin par **site Pangolin** (utile si ton blueprint couvre plusieurs serveurs : conserve la vérification interne pour les ressources locales sur le même réseau Docker que Loupe, et décoche *Vérifier aussi l'adresse interne* pour les ressources hébergées sur un autre site).
-   * Clique sur **Importer la sélection**, puis sur **Enregistrer et appliquer**.
-
-3. **Comportement de la sonde `pangolin` :**
-   * **SSO actif (`sso_actif: true`) :** une redirection `302` vers le portail d'authentification (ou `401`/`403` sur une règle IP) valide la disponibilité externe tout en vérifiant le certificat TLS du domaine ; la cible interne confirme l'état réel du service derrière le SSO.
-   * **HTTPS interne auto-signé :** accepté automatiquement côté cible interne (`cible_interne`), avec transmission de l'en-tête `Host` du domaine public.
-   * **Réimport sans doublon :** l'option *Ignorer les doublons existants* permet de réimporter un `blueprints.yaml` plus récent en n'ajoutant que les nouvelles ressources.
+1. **Exporter le blueprint :** `docker exec pangolin pangctl export-blueprints > blueprints.yaml`
+2. **Importer dans `/admin` → Import Blueprint Pangolin** : charger ou coller le YAML, filtrer par site si besoin, puis **Importer la sélection** et **Enregistrer et appliquer**.
+3. **Comportement** : tolère les redirections `302`/`401`/`403` si `sso_actif: true`, accepte les certificats auto-signés en interne (`cible_interne`) avec en-tête `Host`, et dédoublonne automatiquement lors des réimports.
 
 ---
 
 ## Variables d'environnement (`.env`)
 
-### Variables du moteur et de l'administration
-
 | Variable | Défaut | Obligatoire | Rôle |
 | :--- | :--- | :--- | :--- |
 | `LOUPE_ADMIN_USER` | `admin` | Non | Identifiant de connexion à `/admin`. |
-| `LOUPE_ADMIN_PASS` | *(vide)* | Pour `/admin` | Mot de passe de `/admin`. Si vide, l'interface d'administration reste désactivée. |
+| `LOUPE_ADMIN_PASS` | *(vide)* | Pour `/admin` | Mot de passe de `/admin`. Si vide, `/admin` reste désactivé. |
 | `LOUPE_CONFIG` | `config/loupe.yml` | Non | Chemin du fichier YAML de configuration dans le conteneur. |
 | `LOUPE_DB` | `data/loupe.db` | Non | Chemin de la base SQLite. |
 | `LOUPE_ADDR` | `:8080` | Non | Adresse et port d'écoute HTTP du conteneur. |
-| `LOUPE_STATUT_HOST` | *(vide)* | Non | Domaine(s) dédié(s) (séparés par virgule) servant `/statut` directement sur `/` et renvoyant `404` sur `/admin` et toutes les API internes. |
+| `LOUPE_STATUT_HOST` | *(vide)* | Non | Domaine(s) dédié(s) (séparés par virgule) servant `/statut` sur `/` et renvoyant `404` sur `/admin` et les API internes. |
 
-### Secrets injectés dans `config/loupe.yml`
-
-Toute variable `${MA_VARIABLE}` présente dans `config/loupe.yml` est résolue au chargement à partir de `.env`, tout en restant masquée sous forme `${...}` lors des sauvegardes et exports depuis `/admin`.
-
-| Variable exemple | Usage typique dans `config/loupe.yml` |
-| :--- | :--- |
-| `LOUPE_WEBHOOK_URL` | URL de webhook Mattermost, Discord, ntfy ou générique (`alertes.canaux[].url`). |
-| `ADGUARD_USER` | Utilisateur de l'API AdGuard Home (`utilisateur`). |
-| `ADGUARD_PASS` | Mot de passe de l'API AdGuard Home (`mot_de_passe`). |
-
-> **Note :** modifier `.env` nécessite un `docker compose up -d --force-recreate` pour injecter les nouvelles variables dans le conteneur.
+Toute variable `${MA_VARIABLE}` dans `config/loupe.yml` (ex. `${LOUPE_WEBHOOK_URL}`, `${ADGUARD_USER}`, `${ADGUARD_PASS}`) est résolue au chargement et préservée sous forme `${...}` lors des sauvegardes `/admin`. Modifier `.env` nécessite un `docker compose up -d --force-recreate`.
 
 ---
 
@@ -144,14 +103,14 @@ Toute variable `${MA_VARIABLE}` présente dans `config/loupe.yml` est résolue a
 | `docker` | `socket`, `ignorer` (liste de noms) | Compte les conteneurs `running` vs total (dégradé si écart). |
 | `docker_conteneur` | `conteneur`, `socket` | État, `HEALTHCHECK`, uptime réel et nombre de redémarrages d'un conteneur précis. |
 | `systeme` | `seuil_cpu` (`90`), `seuil_ram` (`90`), `seuil_disque` (`85`), `chemin_disque`, `chemin_proc` | Dégradé au-dessus des seuils, erreur à ≥ 95 % disque. |
-| `agent` | `agent_id`, `agent_secret`, `delai_expiration` (`90` s), seuils CPU/RAM/Disque/Temp | Reçoit en Push HTTPS (`POST /api/agent/push`) les métriques système, températures et Docker d'un nœud distant. |
+| `agent` | `agent_id`, `agent_secret`, `delai_expiration` (`90` s), seuils CPU/RAM/Disque/Temp | Reçoit en Push HTTPS (`POST /api/agent/push`, signé HMAC-SHA256) les métriques système, températures et Docker d'un nœud distant. |
 | `temperature` | `seuil_cpu` (`80`), `seuil_nvme` (`65`), `chemin_sys` | Lit `/sys/class/hwmon` (`coretemp`, `k10temp`, `nvme`…). Erreur à `+10 °C` au-dessus du seuil. |
 
 ---
 
 ## Exposition derrière un reverse proxy (SSE)
 
-Le flux temps réel repose sur `GET /api/flux` (Server-Sent Events) : il doit traverser le proxy sans mise en tampon.
+Les flux temps réel (`/api/flux` et `/api/statut/flux`) reposent sur **Server-Sent Events** : désactive la mise en tampon et la compression sur ces routes.
 
 ### Traefik (`dynamic_config.yml`)
 
@@ -166,12 +125,10 @@ http:
           - url: "http://loupe:8080"
 ```
 
-*(Éviter d'appliquer un middleware de compression sur `/api/flux`.)*
-
 ### Nginx
 
 ```nginx
-location /api/flux {
+location ~ ^/api/(statut/)?flux$ {
     proxy_pass http://127.0.0.1:8070;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
@@ -182,61 +139,41 @@ location /api/flux {
 }
 ```
 
-
 ---
 
 ## Surveillance multi-nœuds (Mode Agent Push)
 
-Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même binaire et la même image Docker. L'agent établit uniquement des connexions sortantes vers `POST /api/agent/push` (aucun port entrant à ouvrir sur le nœud surveillé).
+Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même binaire et la même image Docker. L'agent n'établit que des connexions sortantes vers `POST /api/agent/push` (aucun port entrant à ouvrir).
 
-1. Dans `/admin`, ajoute une sonde de type **Agent distant (Push)**, génère son `AGENT_SECRET` et clique sur **Enregistrer et appliquer**.
-2. Clique sur **Déployer** sur la ligne de la sonde pour copier le bloc **Docker Compose**, **Service `systemd`** (`amd64` / `arm64`) ou **Docker Run** pré-rempli.
-3. Si Loupe est protégé par le SSO Pangolin, ajoute une règle `allow` sur le chemin `/api/agent/push` (chaque agent s'authentifie par son jeton Bearer dédié).
+1. Dans `/admin`, ajoute une sonde **Agent distant (Push)**, génère son `AGENT_SECRET` et clique sur **Enregistrer et appliquer**.
+2. Clique sur **Déployer** pour copier le bloc **Docker Compose**, **Service `systemd`** (`amd64` / `arm64`) ou **Docker Run** pré-rempli.
+3. Si Loupe est protégé par le SSO Pangolin, ajoute une règle `allow` sur `/api/agent/push` (chaque agent signe ses requêtes en **HMAC-SHA256** avec fenêtre anti-rejeu ±5 min ; le mode `Bearer` reste toléré pour les agents `0.7.x`).
+
+### Mise à jour des agents
+
+* **Docker Compose :** `docker compose pull && docker compose up -d && docker image prune -f`
+* **Linux `systemd` (`amd64` / `arm64`) :**
+  ```bash
+  ARCH=$(case "$(uname -m)" in x86_64) echo amd64;; aarch64|arm64) echo arm64;; *) exit 1;; esac) &&   curl -fsSL "https://github.com/boris22100/loupe/releases/latest/download/loupe-linux-${ARCH}" -o /tmp/loupe-new &&   chmod +x /tmp/loupe-new && sudo mv /tmp/loupe-new /usr/local/bin/loupe && sudo systemctl restart loupe-agent
+  ```
 
 ---
 
 ## Page de statut publique (`/statut`) & Maintenance
 
-* **Page publique en lecture seule (`/statut`) :** n'affiche aucun lien vers `/admin` et filtre automatiquement toutes les cibles internes (`cible_interne`, IP privées, sondes système/température/Docker). Seules les sondes web publiques sont exposées par défaut, avec possibilité de forcer l'affichage ou le masquage sonde par sonde dans `/admin`.
-* **Domaine public dédié (`LOUPE_STATUT_HOST`) :** définis `LOUPE_STATUT_HOST=statut.example.org` dans `.env` et pointe ce domaine vers `loupe:8080` dans Pangolin (sans SSO) : Loupe sert automatiquement la page publique sur `/` et bloque côté serveur `/admin`, `/api/etat`, `/api/flux` et `/api/sonde` en `404`.
-* **Exposition sélective derrière Pangolin :** sur un domaine public dédié (ex. `statut.example.org`), autorise uniquement les chemins `/statut`, `/api/statut`, `/api/statut/flux`, `/style.css`, `/statut.js`, `/favicon.svg` et `/logo.svg` tout en laissant `/` et `/admin` protégés par SSO.
-* **Fenêtres de maintenance :** activables en un clic dans `/admin` (manuel ou minuté) ou planifiées de façon récurrente (`maintenance.fenetres` dans `config/loupe.yml`). Pendant une maintenance, les sondes continuent d'être relevées mais les alertes sont automatiquement mises en silence.
+* **Page publique (`/statut`) :** lecture seule, sans lien vers `/admin`, filtrant automatiquement les cibles internes (`cible_interne`, IP privées, sondes système/température/Docker).
+* **Domaine dédié (`LOUPE_STATUT_HOST`) :** pointe `statut.example.org` vers `loupe:8080` (sans SSO) ; Loupe sert la page publique sur `/` et bloque `/admin` ainsi que les API internes en `404`.
+* **Fenêtres de maintenance :** activables en un clic dans `/admin` ou planifiées (`maintenance.fenetres`). Les relevés continuent, les alertes sont mises en silence.
 
 ---
 
-## Tests unitaires (Sécurité, Green IT & Accessibilité)
+## Tests & Documentation
 
 ```bash
-go test -v -count=1 ./...
+go test -race -v -count=1 ./...
 ```
 
-La suite vérifie automatiquement :
-* **Sécurité** : en-têtes HTTP (`CSP`, `X-Frame-Options`, `nosniff`), protection `401` sur `/api/admin/*`, blocage anti-brute-force (`429`), préservation des secrets `${...}` et isolation complète de `/api/statut`.
-* **Green IT** : budget poids de l'ensemble de l'interface embarquée (`< 150 Ko` non compressés) et absence totale de requêtes vers des CDN ou trackers tiers.
-* **Accessibilité (WCAG 2.1 AA)** : structure sémantique française, lien d'évitement, attributs ARIA et ratio de contraste `>= 4,5:1` sur les thèmes **BoWiz**, **Sombre** et **Clair**.
-
-Voir l'historique complet dans [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## Sécurité, Accessibilité & Documentation
-
-* **Image `FROM scratch` & CI Trivy** : l'image Docker finale ne contient que le binaire Go statique et les certificats racines (`0` paquet OS). Un scan **Trivy** bloquant (`HIGH`/`CRITICAL`) s'exécute automatiquement dans GitHub Actions avant chaque publication sur GHCR.
 * **Politique de sécurité** : [SECURITY.md](SECURITY.md)
 * **Accessibilité WCAG 2.1 AA & Green IT** : [ACCESSIBILITY.md](ACCESSIBILITY.md)
-* **Tutoriel complet & guides pas à pas** : [Wiki du projet](https://github.com/boris22100/loupe/wiki)
 * **Historique des versions** : [CHANGELOG.md](CHANGELOG.md)
-
-### Mise à jour des agents
-
-* **Docker Compose (Linux / VPS)** :
-  ```bash
-  docker compose pull && docker compose up -d && docker image prune -f
-  ```
-* **NAS UGREEN (UGOS Pro)** : depuis **Docker → Projet / Conteneur**, mettre à jour l'image `ghcr.io/boris22100/loupe:latest` puis redémarrer le conteneur.
-* **Linux `systemd` (`amd64` / `arm64`)** :
-  ```bash
-  ARCH=$(case "$(uname -m)" in x86_64) echo amd64;; aarch64|arm64) echo arm64;; *) exit 1;; esac) && \
-  curl -fsSL "https://github.com/boris22100/loupe/releases/latest/download/loupe-linux-${ARCH}" -o /tmp/loupe-new && \
-  chmod +x /tmp/loupe-new && sudo mv /tmp/loupe-new /usr/local/bin/loupe && sudo systemctl restart loupe-agent
-  ```
+* **Wiki & guides pas à pas** : [Wiki du projet](https://github.com/boris22100/loupe/wiki)
