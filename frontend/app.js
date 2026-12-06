@@ -595,3 +595,5 @@ connecterSSE();
     }
   });
 })();
+
+const ib=document.getElementById("inc-box"),il=document.getElementById("inc-list");if(ib&&il)ib.addEventListener("toggle",async()=>{if(!ib.open)return;il.textContent="Chargement…";try{const l=(await(await fetch("/api/incidents?limite=20")).json()).incidents||[];il.textContent=l.length?"":"Aucun incident.";l.forEach(i=>{const d=document.createElement("div");d.className="hint-text";d.textContent=`${i.sonde_nom} (${i.groupe}) — ${i.statut}${i.en_cours?" (en cours)":` (${Math.round((i.duree_sec||0)/60)}m)`} · ${new Date(i.debut_unix*1000).toLocaleString("fr-FR")}${i.motif?` · ${i.motif}`:""}`;il.appendChild(d);});}catch{il.textContent="Erreur chargement.";}});

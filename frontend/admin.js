@@ -39,6 +39,7 @@ const elCfgIntervalle = document.getElementById("cfg-intervalle");
 const elCfgTheme = document.getElementById("cfg-theme");
 const elCfgConfirm = document.getElementById("cfg-confirm");
 const elCfgFuseau = document.getElementById("cfg-fuseau");
+const elCfgRet=document.getElementById("cfg-retention");
 const elCanauxList = document.getElementById("canaux-list");
 const elBtnAddCanal = document.getElementById("btn-add-canal");
 const elMaintStatusLine = document.getElementById("maint-status-line");
@@ -204,6 +205,7 @@ elCfgSousTitre.value = cfg.general.sous_titre || "";
 elCfgIntervalle.value = cfg.general.intervalle || "30s";
 elCfgTheme.value = cfg.general.theme || "bowiz";
 elCfgFuseau.value = cfg.general.fuseau || "Europe/Paris";
+elCfgRet.value=cfg.general.retention_jours||30;
 elCfgConfirm.value = cfg.alertes.confirmation_echecs || 2;
 renderCanaux();
 renderMaintenance();
@@ -1335,13 +1337,14 @@ elBulkNewGroupWrap.classList.add("hidden");
 setDirty(true);
 setFeedback(`${ajoutes} sonde(s) ajoutée(s) — pense à enregistrer.`, false);
 });
-[elCfgNom, elCfgSousTitre, elCfgIntervalle, elCfgTheme, elCfgConfirm, elCfgFuseau].forEach((el) => {
+[elCfgNom, elCfgSousTitre, elCfgIntervalle, elCfgTheme, elCfgConfirm, elCfgFuseau, elCfgRet].forEach((el) => {
 el.addEventListener("input", () => {
 cfg.general.nom = elCfgNom.value.trim();
 cfg.general.sous_titre = elCfgSousTitre.value.trim();
 cfg.general.intervalle = elCfgIntervalle.value.trim();
 cfg.general.theme = elCfgTheme.value;
 cfg.general.fuseau = elCfgFuseau.value.trim();
+cfg.general.retention_jours=Math.max(1,Math.min(365,+elCfgRet.value||30));
 cfg.alertes.confirmation_echecs = parseInt(elCfgConfirm.value, 10) || 2;
 setDirty(true);
 });
