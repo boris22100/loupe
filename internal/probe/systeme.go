@@ -92,9 +92,6 @@ func checkSysteme(ctx context.Context, s config.Sonde) Resultat {
 	}
 }
 
-func formaterDecimal(v float64) string {
-	return strings.ReplaceAll(fmt.Sprintf("%.1f", v), ".", ",")
-}
 
 func lireStatCPU(chemin string) (uint64, uint64, error) {
 	f, err := os.Open(chemin)
