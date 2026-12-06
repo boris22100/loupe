@@ -36,6 +36,8 @@ type RapportAgent struct {
 	DockerActifs  int     `json:"docker_actifs,omitempty"`
 	DockerTotal   int     `json:"docker_total,omitempty"`
 	DockerPresent bool    `json:"docker_present,omitempty"`
+	NetRxBps      float64 `json:"net_rx_bps,omitempty"`
+	NetTxBps      float64 `json:"net_tx_bps,omitempty"`
 }
 
 type EntreeAgent struct {
@@ -110,6 +112,10 @@ type collecteur struct {
 	prevTotal  uint64
 	prevIdle   uint64
 	hasPrevCPU bool
+	prevNetRx  uint64
+	prevNetTx  uint64
+	prevNetAt  time.Time
+	hasPrevNet bool
 }
 
 func (c *collecteur) lireCPUStat() (uint64, uint64, bool) {
@@ -355,6 +361,7 @@ func (c *collecteur) collecter(ctx context.Context) RapportAgent {
 	}
 	tempCPU, tempNVMe := c.temperatures()
 	dActifs, dTotal, dPresent := c.dockerStats(ctx)
+	netRx, netTx := c.debitReseau()
 
 	return RapportAgent{
 		AgentID:       c.agentID,
@@ -372,6 +379,8 @@ func (c *collecteur) collecter(ctx context.Context) RapportAgent {
 		DockerActifs:  dActifs,
 		DockerTotal:   dTotal,
 		DockerPresent: dPresent,
+		NetRxBps:      netRx,
+		NetTxBps:      netTx,
 	}
 }
 
@@ -452,4 +461,63 @@ func Demarrer(ctx context.Context) error {
 			envoyer()
 		}
 	}
+}
+
+func estInterfaceVirtuelleAgent(nom string) bool {
+	if nom == "lo" {
+		return true
+	}
+	for _, p := range []string{"br-", "docker", "veth", "virbr", "tun", "tap", "wg", "tailscale", "cni", "flannel", "cali", "kube"} {
+		if strings.HasPrefix(nom, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *collecteur) debitReseau() (float64, float64) {
+	data, err := os.ReadFile(filepath.Join(c.procDir, "1", "net", "dev"))
+	if err != nil {
+		data, err = os.ReadFile(filepath.Join(c.procDir, "net", "dev"))
+		if err != nil {
+			return 0, 0
+		}
+	}
+	var rx, tx uint64
+	for i, ligne := range strings.Split(string(data), "\n") {
+		if i < 2 {
+			continue
+		}
+		parts := strings.SplitN(ligne, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		iface := strings.TrimSpace(parts[0])
+		if iface == "" || estInterfaceVirtuelleAgent(iface) {
+			continue
+		}
+		champs := strings.Fields(parts[1])
+		if len(champs) < 9 {
+			continue
+		}
+		r, err1 := strconv.ParseUint(champs[0], 10, 64)
+		t, err2 := strconv.ParseUint(champs[8], 10, 64)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		rx += r
+		tx += t
+	}
+	now := time.Now()
+	if !c.hasPrevNet {
+		c.prevNetRx, c.prevNetTx, c.prevNetAt, c.hasPrevNet = rx, tx, now, true
+		return 0, 0
+	}
+	dt := now.Sub(c.prevNetAt).Seconds()
+	prevRx, prevTx := c.prevNetRx, c.prevNetTx
+	c.prevNetRx, c.prevNetTx, c.prevNetAt = rx, tx, now
+	if dt <= 0 || rx < prevRx || tx < prevTx {
+		return 0, 0
+	}
+	return float64(rx-prevRx) / dt, float64(tx-prevTx) / dt
 }

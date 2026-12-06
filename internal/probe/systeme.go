@@ -80,6 +80,9 @@ func checkSysteme(ctx context.Context, s config.Sonde) Resultat {
 		cpuPct, ramPct, formaterDecimal(ramUtilisee), formaterDecimal(ramTotal),
 		disquePct, formaterDecimal(disqueUtilise), formaterDecimal(disqueTotal),
 	)
+	if rxBps, txBps, okNet := debitReseauHote(s.ID+":"+procDir, procDir); okNet {
+		detail += fmt.Sprintf(" · Réseau ↓%s ↑%s", formaterDebit(rxBps), formaterDebit(txBps))
+	}
 
 	return Resultat{
 		Statut:    statut,

@@ -79,3 +79,19 @@ func TestTransportsSansKeepAlive(t *testing.T) {
 		t.Fatalf("dockerClient doit avoir DisableKeepAlives=true pour éviter les fuites de sockets Unix")
 	}
 }
+
+func TestReseauNetDevFixtures(t *testing.T) {
+	dir := t.TempDir()
+	netDir := filepath.Join(dir, "1", "net")
+	_ = os.MkdirAll(netDir, 0o755)
+	devFile := filepath.Join(netDir, "dev")
+	_ = os.WriteFile(devFile, []byte("Inter-|   Receive |  Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets\n    lo: 999999 10 0 0 0 0 0 0 999999 10\n  br-1: 888888 10 0 0 0 0 0 0 888888 10\n enx01: 100000 10 0 0 0 0 0 0 50000 10\n"), 0o600)
+
+	rx, tx, err := lireOctetsReseau(dir)
+	if err != nil || rx != 100000 || tx != 50000 {
+		t.Fatalf("lireOctetsReseau attendu 100000/50000, reçu %d/%d (err=%v)", rx, tx, err)
+	}
+	if formaterDebit(500) != "500 o/s" || formaterDebit(2048) != "2 Ko/s" || formaterDebit(2*1024*1024) != "2.0 Mo/s" {
+		t.Fatalf("formaterDebit inattendu")
+	}
+}

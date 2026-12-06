@@ -135,6 +135,9 @@ func checkAgent(_ context.Context, s config.Sonde) Resultat {
 	if r.DockerPresent {
 		parties = append(parties, fmt.Sprintf("Docker %d/%d", r.DockerActifs, r.DockerTotal))
 	}
+	if r.NetRxBps > 0 || r.NetTxBps > 0 {
+		parties = append(parties, fmt.Sprintf("Réseau ↓%s ↑%s", formaterDebit(r.NetRxBps), formaterDebit(r.NetTxBps)))
+	}
 	if r.UptimeSec > 0 {
 		parties = append(parties, "up "+fmtDureeCourte(r.UptimeSec))
 	}
