@@ -39,7 +39,17 @@ func ajouterFichierTar(tw *tar.Writer, nomArchive, cheminSource string) error {
 }
 
 func servirArchiveBackup(w http.ResponseWriter, r *http.Request, configPath string, store *storage.Store) {
-	tmpDir, err := os.MkdirTemp("", "loupe-backup-*")
+	var tmpDir string
+	var err error
+	dbPath := os.Getenv("LOUPE_DB")
+	if dbPath == "" {
+		dbPath = "data/loupe.db"
+	}
+	for _, base := range []string{"", filepath.Dir(dbPath), filepath.Dir(configPath)} {
+		if tmpDir, err = os.MkdirTemp(base, ".loupe-backup-*"); err == nil {
+			break
+		}
+	}
 	if err != nil {
 		ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "création répertoire temporaire impossible"})
 		return

@@ -3,6 +3,11 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.2] - 2026-12-06
+
+### Corrigé
+- **Sauvegarde à chaud (`GET /api/admin/backup`)** : repli automatique du répertoire temporaire sur le dossier de la base SQLite (`data/`) lorsque `/tmp` est absent dans l'image `FROM scratch`.
+
 ## [0.8.1] - 2026-12-06
 
 ### Ajouté
