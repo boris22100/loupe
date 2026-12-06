@@ -289,9 +289,16 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 
 	// --- Remontée Push des agents distants ---
+	limAgent := nouveauLimiteurAgent(10, 5*time.Minute)
 	mux.HandleFunc("/api/agent/push", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		ipClient := ipDepuisRequete(r)
+		if limAgent.estBloquee(ipClient, time.Now()) {
+			w.Header().Set("Retry-After", "300")
+			ecrireJSON(w, http.StatusTooManyRequests, map[string]string{"erreur": "Trop de tentatives invalides. Réessayez plus tard."})
 			return
 		}
 		rawBody, err := io.ReadAll(io.LimitReader(r.Body, 32<<10))
@@ -324,9 +331,11 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			autorise = moteur.VerifierAgent(agentID, secret)
 		}
 		if !autorise {
+			limAgent.enregistrerEchec(ipClient, time.Now())
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Agent non autorisé."})
 			return
 		}
+		limAgent.reinitialiser(ipClient)
 		rep.AgentID = agentID
 		agent.RegistreGlobal.Enregistrer(rep)
 		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})

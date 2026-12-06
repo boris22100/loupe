@@ -27,5 +27,5 @@ Chaque requête `POST /api/agent/push` signée en HMAC-SHA256 inclut un horodata
 
 L'impact d'un rejeu dans la fenêtre est toutefois limité : le push d'un agent est **idempotent** (il met simplement à jour le dernier instantané de métriques en mémoire pour cet `agent_id`, sans aucune action destructive ni modification de configuration), et le chiffrement TLS du reverse proxy protège les en-têtes et le corps contre l'interception passive.
 
-Le mode d'authentification `Bearer` reste toléré uniquement pour assurer la rétrocompatibilité des agents `0.7.x`. Contrairement à HMAC-SHA256, un jeton `Bearer` seul authentifie le secret partagé mais **ne garantit ni l'intégrité du corps de la requête ni la protection anti-rejeu** : il est recommandé de migrer tous les agents vers `>= 0.8.0`.
+Le mode d'authentification `Bearer` reste toléré uniquement pour assurer la rétrocompatibilité des agents `0.7.x`. Contrairement à HMAC-SHA256, un jeton `Bearer` seul authentifie le secret partagé mais **ne garantit ni l'intégrité du corps de la requête ni la protection anti-rejeu** : il est recommandé de migrer tous les agents vers `>= 0.8.0`. En complément, `/api/agent/push` applique une protection anti-brute-force par IP (blocage temporaire `429 Too Many Requests` après 10 échecs d'authentification consécutifs).
 
