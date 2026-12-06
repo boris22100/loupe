@@ -76,12 +76,12 @@ func checkSysteme(ctx context.Context, s config.Sonde) Resultat {
 	}
 
 	detail := fmt.Sprintf(
-		"CPU %.0f %% · RAM %.0f %% (%s/%s Go) · Disque %.0f %% (%s/%s Go)",
-		cpuPct, ramPct, formaterDecimal(ramUtilisee), formaterDecimal(ramTotal),
-		disquePct, formaterDecimal(disqueUtilise), formaterDecimal(disqueTotal),
+		"CPU %.0f%% · RAM %.0f%% (%.0f/%.0f Go) · Disque %.0f%% (%.0f/%.0f Go)",
+		cpuPct, ramPct, ramUtilisee, ramTotal,
+		disquePct, disqueUtilise, disqueTotal,
 	)
 	if rxBps, txBps, okNet := debitReseauHote(s.ID+":"+procDir, procDir); okNet {
-		detail += fmt.Sprintf(" · Réseau ↓%s ↑%s", formaterDebit(rxBps), formaterDebit(txBps))
+		detail += " · " + formaterDebitPaire(rxBps, txBps)
 	}
 
 	return Resultat{

@@ -91,6 +91,12 @@ func TestReseauNetDevFixtures(t *testing.T) {
 	if err != nil || rx != 100000 || tx != 50000 {
 		t.Fatalf("lireOctetsReseau attendu 100000/50000, reçu %d/%d (err=%v)", rx, tx, err)
 	}
+	if got := formaterDebitPaire(697*1024, 54*1024); got != "↓ 697 · ↑ 54 Ko/s" {
+		t.Fatalf("formaterDebitPaire même unité inattendu: %q", got)
+	}
+	if got := formaterDebitPaire(2*1024*1024, 54*1024); got != "↓ 2.0 Mo/s · ↑ 54 Ko/s" {
+		t.Fatalf("formaterDebitPaire unités mixtes inattendu: %q", got)
+	}
 	if formaterDebit(500) != "500 o/s" || formaterDebit(2048) != "2 Ko/s" || formaterDebit(2*1024*1024) != "2.0 Mo/s" {
 		t.Fatalf("formaterDebit inattendu")
 	}

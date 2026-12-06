@@ -103,3 +103,26 @@ func formaterDebit(bps float64) string {
 		return fmt.Sprintf("%.0f o/s", bps)
 	}
 }
+
+func uniteDebit(bps float64) (string, string) {
+	if bps < 0 {
+		bps = 0
+	}
+	switch {
+	case bps >= 1024*1024:
+		return fmt.Sprintf("%.1f", bps/(1024*1024)), "Mo/s"
+	case bps >= 1024:
+		return fmt.Sprintf("%.0f", bps/1024), "Ko/s"
+	default:
+		return fmt.Sprintf("%.0f", bps), "o/s"
+	}
+}
+
+func formaterDebitPaire(rxBps, txBps float64) string {
+	rv, ru := uniteDebit(rxBps)
+	tv, tu := uniteDebit(txBps)
+	if ru == tu {
+		return fmt.Sprintf("↓ %s · ↑ %s %s", rv, tv, ru)
+	}
+	return fmt.Sprintf("↓ %s %s · ↑ %s %s", rv, ru, tv, tu)
+}

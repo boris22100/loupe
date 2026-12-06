@@ -3,6 +3,11 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.8] - 2026-12-06
+
+### Amélioré
+- **Lisibilité du débit réseau (`systeme` et `agent`)** : formatage aéré avec unité mutualisée (`↓ 697 · ↑ 54 Ko/s`), compaction de la ligne `systeme` et suppression de la troncature CSS (`...`) sur `.sonde-detail` pour afficher toutes les métriques sans masquage.
+
 ## [0.8.7] - 2026-12-06
 
 ### Ajouté
