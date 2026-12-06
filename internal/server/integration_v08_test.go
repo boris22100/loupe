@@ -1,0 +1,195 @@
+package server
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/boris22100/loupe/internal/agent"
+	"github.com/boris22100/loupe/internal/config"
+	"github.com/boris22100/loupe/internal/engine"
+	"github.com/boris22100/loupe/internal/storage"
+)
+
+func setupServeurTestV08(t *testing.T) http.Handler {
+	t.Helper()
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "loupe.yml")
+	dbPath := filepath.Join(dir, "loupe.db")
+
+	cfgYAML := `general:
+  nom: Loupe Test
+  intervalle: 30s
+  retention_jours: 30
+groupes:
+  - nom: Infrastructure
+    sondes:
+      - id: agent-test
+        nom: Node Test
+        type: agent
+        agent_id: node-test
+        agent_secret: secret-integration-v08
+`
+	if err := os.WriteFile(cfgPath, []byte(cfgYAML), 0o600); err != nil {
+		t.Fatalf("écriture config: %v", err)
+	}
+
+	t.Setenv("LOUPE_DB", dbPath)
+	t.Setenv("LOUPE_ADMIN_USER", "admin")
+	t.Setenv("LOUPE_ADMIN_PASS", "motdepasse-test-v08")
+
+	cfg, err := config.Charger(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Charger: %v", err)
+	}
+	store, err := storage.Ouvrir(dbPath)
+	if err != nil {
+		t.Fatalf("storage.Ouvrir: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Fermer() })
+
+	moteur := engine.Nouveau(cfg, store, nil)
+	return NouveauHandler(moteur, NouveauBroker(), NouveauBroker(), cfgPath)
+}
+
+func TestIntegrationIncidentsEtBackup(t *testing.T) {
+	h := setupServeurTestV08(t)
+
+	// 1. GET /api/incidents
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/incidents?limite=10", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/incidents attendu 200, reçu %d (%s)", rec.Code, rec.Body.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("JSON incidents invalide: %v", err)
+	}
+	if _, ok := payload["incidents"]; !ok {
+		t.Fatalf("clé 'incidents' absente de la réponse: %s", rec.Body.String())
+	}
+
+	// 2. GET /api/admin/backup sans session -> 401
+	recUnauth := httptest.NewRecorder()
+	h.ServeHTTP(recUnauth, httptest.NewRequest(http.MethodGet, "/api/admin/backup", nil))
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/admin/backup sans auth attendu 401, reçu %d", recUnauth.Code)
+	}
+
+	// 3. Connexion /api/auth/login puis GET /api/admin/backup -> 200 + .tar.gz valide
+	loginBody := `{"utilisateur":"admin","mot_de_passe":"motdepasse-test-v08"}`
+	reqLogin := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(loginBody))
+	reqLogin.Header.Set("Content-Type", "application/json")
+	recLogin := httptest.NewRecorder()
+	h.ServeHTTP(recLogin, reqLogin)
+	if recLogin.Code != http.StatusOK {
+		t.Fatalf("login admin attendu 200, reçu %d (%s)", recLogin.Code, recLogin.Body.String())
+	}
+	cookies := recLogin.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatalf("aucun cookie de session retourné au login")
+	}
+
+	reqBk := httptest.NewRequest(http.MethodGet, "/api/admin/backup", nil)
+	for _, c := range cookies {
+		reqBk.AddCookie(c)
+	}
+	recBk := httptest.NewRecorder()
+	h.ServeHTTP(recBk, reqBk)
+	if recBk.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/backup authentifié attendu 200, reçu %d (%s)", recBk.Code, recBk.Body.String())
+	}
+
+	gz, err := gzip.NewReader(bytes.NewReader(recBk.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("archive gzip invalide: %v", err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	fichiers := map[string]bool{}
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("lecture tar: %v", err)
+		}
+		fichiers[hdr.Name] = true
+	}
+	if !fichiers["loupe.yml"] || !fichiers["loupe.db"] {
+		t.Fatalf("archive incomplète, contenu=%v", fichiers)
+	}
+}
+
+func TestIntegrationAgentPushHMACEtBearer(t *testing.T) {
+	agent.RegistreGlobal.Vider()
+	defer agent.RegistreGlobal.Vider()
+	h := setupServeurTestV08(t)
+
+	body, _ := json.Marshal(agent.RapportAgent{
+		AgentID:   "node-test",
+		Hostname:  "node-test",
+		Version:   "0.8.3",
+		CPUPct:    10.5,
+		RAMPct:    35.0,
+		DisquePct: 40.0,
+	})
+	secret := "secret-integration-v08"
+
+	// 1. HMAC valide -> 200
+	ts := time.Now().Unix()
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/agent/push", bytes.NewReader(body))
+	reqOK.Header.Set("Content-Type", "application/json")
+	reqOK.Header.Set("X-Agent-Id", "node-test")
+	reqOK.Header.Set("X-Agent-Timestamp", strconv.FormatInt(ts, 10))
+	reqOK.Header.Set("X-Agent-Signature", agent.SignerRequete(secret, ts, body))
+	recOK := httptest.NewRecorder()
+	h.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("push HMAC valide attendu 200, reçu %d (%s)", recOK.Code, recOK.Body.String())
+	}
+
+	// 2. Signature altérée -> 401
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/agent/push", bytes.NewReader(body))
+	reqBad.Header.Set("X-Agent-Id", "node-test")
+	reqBad.Header.Set("X-Agent-Timestamp", strconv.FormatInt(ts, 10))
+	reqBad.Header.Set("X-Agent-Signature", "0000000000000000")
+	recBad := httptest.NewRecorder()
+	h.ServeHTTP(recBad, reqBad)
+	if recBad.Code != http.StatusUnauthorized {
+		t.Fatalf("push HMAC altéré attendu 401, reçu %d", recBad.Code)
+	}
+
+	// 3. Timestamp expiré (> 5 min) -> 401
+	tsExp := time.Now().Add(-10 * time.Minute).Unix()
+	reqExp := httptest.NewRequest(http.MethodPost, "/api/agent/push", bytes.NewReader(body))
+	reqExp.Header.Set("X-Agent-Id", "node-test")
+	reqExp.Header.Set("X-Agent-Timestamp", strconv.FormatInt(tsExp, 10))
+	reqExp.Header.Set("X-Agent-Signature", agent.SignerRequete(secret, tsExp, body))
+	recExp := httptest.NewRecorder()
+	h.ServeHTTP(recExp, reqExp)
+	if recExp.Code != http.StatusUnauthorized {
+		t.Fatalf("push HMAC expiré attendu 401, reçu %d", recExp.Code)
+	}
+
+	// 4. Fallback Bearer (rétrocompatibilité 0.7.x) -> 200
+	reqBearer := httptest.NewRequest(http.MethodPost, "/api/agent/push", bytes.NewReader(body))
+	reqBearer.Header.Set("X-Agent-Id", "node-test")
+	reqBearer.Header.Set("Authorization", "Bearer "+secret)
+	recBearer := httptest.NewRecorder()
+	h.ServeHTTP(recBearer, reqBearer)
+	if recBearer.Code != http.StatusOK {
+		t.Fatalf("push Bearer fallback attendu 200, reçu %d (%s)", recBearer.Code, recBearer.Body.String())
+	}
+}
