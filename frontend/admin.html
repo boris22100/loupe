@@ -68,6 +68,7 @@
           <span id="save-feedback" class="save-feedback"></span>
         </div>
         <div class="save-actions">
+          <a href="/api/admin/backup" class="btn-secondary">Sauvegarde</a>
           <button id="btn-export-yaml" type="button" class="btn-secondary">Exporter YAML</button>
           <label class="btn-secondary file-btn">
             Importer YAML
@@ -114,6 +115,7 @@
             <span>Fuseau horaire</span>
             <input id="cfg-fuseau" type="text">
           </label>
+          <label class="field"><span>Rétention (j)</span><input id="cfg-retention" type="number" min="1" max="365"></label>
         </div>
 
         <div class="sub-block">

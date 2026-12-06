@@ -3,6 +3,12 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.1] - 2026-12-06
+
+### Ajouté
+- **Interface `/admin`** : bouton **Sauvegarde** (`GET /api/admin/backup`) dans la barre d'actions et champ **Rétention (j)** (`general.retention_jours`, `1..365`).
+- **Tableau de bord (`/`)** : panneau natif dépliable **Journal des incidents** chargeant `/api/incidents` à la demande (sans impact sur le budget Green IT).
+
 ## [0.8.0] - 2026-12-06
 
 ### Ajouté
