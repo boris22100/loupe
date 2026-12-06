@@ -3,6 +3,19 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.4] - 2026-12-06
+
+### Tests
+- **Intégration bout-en-bout (`internal/server`)** : test E2E complet (`BalayerMaintenant` -> `/api/etat` -> `/api/sonde` -> `/api/incidents` -> téléchargement `/api/admin/backup`, extraction `.tar.gz` et réouverture réelle du SQLite).
+- **Couverture renforcée** :
+  - `internal/alert` (~92 %) : tests webhooks `httptest` (Discord, Mattermost, ntfy, JSON) et cycle alerte/rétablissement.
+  - `internal/config` (~70 %) : validation, préservation `${VAR}`, round-trip YAML et bornes de rétention.
+  - `internal/agent` (~56 %) : tests du collecteur (`/proc`, `/sys/class/hwmon`, rootfs) sur fixtures locales.
+  - `internal/probe` (~31 %) : tests TLS (`httptest.NewTLSServer`), HTTPS auto-signé et fixtures système `/proc`.
+
+### Documentation
+- **`SECURITY.md`** : ajout du modèle de menace des agents Push (fenêtre anti-rejeu HMAC ±5 min, idempotence du push, limites du fallback `Bearer`).
+
 ## [0.8.3] - 2026-12-06
 
 ### Corrigé
