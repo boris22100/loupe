@@ -68,3 +68,14 @@ func TestSystemeFixturesProc(t *testing.T) {
 		t.Fatalf("lireDisque inattendu: pct=%.2f tot=%.2f err=%v", dPct, dTot, err)
 	}
 }
+
+func TestTransportsSansKeepAlive(t *testing.T) {
+	if !probeHTTPTransport.DisableKeepAlives {
+		t.Fatalf("probeHTTPTransport doit avoir DisableKeepAlives=true pour éviter les fuites de sockets")
+	}
+	c := dockerClient("/var/run/docker.sock")
+	tr, ok := c.Transport.(*http.Transport)
+	if !ok || !tr.DisableKeepAlives {
+		t.Fatalf("dockerClient doit avoir DisableKeepAlives=true pour éviter les fuites de sockets Unix")
+	}
+}

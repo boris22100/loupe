@@ -60,6 +60,13 @@ func Executer(ctx context.Context, s config.Sonde) Resultat {
 	}
 }
 
+
+var probeHTTPTransport = &http.Transport{
+	DisableKeepAlives:     true,
+	TLSHandshakeTimeout:   5 * time.Second,
+	ResponseHeaderTimeout: 10 * time.Second,
+}
+
 func checkHTTP(ctx context.Context, s config.Sonde) Resultat {
 	debut := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
@@ -68,7 +75,7 @@ func checkHTTP(ctx context.Context, s config.Sonde) Resultat {
 	}
 	req.Header.Set("User-Agent", "Loupe/" + version.Version)
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: probeHTTPTransport}
 	resp, err := client.Do(req)
 	ms := time.Since(debut).Milliseconds()
 	if err != nil {
@@ -317,7 +324,7 @@ func checkAdGuard(ctx context.Context, s config.Sonde) Resultat {
 		req.SetBasicAuth(s.Utilisateur, s.MotDePasse)
 	}
 
-	client := &http.Client{Timeout: 6 * time.Second}
+	client := &http.Client{Timeout: 6 * time.Second, Transport: probeHTTPTransport}
 	resp, err := client.Do(req)
 	ms := time.Since(debut).Milliseconds()
 	if err != nil {
@@ -360,6 +367,7 @@ func dockerClient(socket string) *http.Client {
 	return &http.Client{
 		Timeout: 5 * time.Second,
 		Transport: &http.Transport{
+			DisableKeepAlives: true,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
 				return d.DialContext(ctx, "unix", socket)

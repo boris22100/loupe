@@ -3,6 +3,14 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.6] - 2026-12-06
+
+### Corrigé
+- **Fuite de descripteurs de fichiers (`too many open files`)** : activation de `DisableKeepAlives: true` sur `dockerClient` et sur un transport HTTP partagé pour les sondes (`http`, `adguard`, `pangolin`), et ajout de `IdleTimeout: 60s` sur le serveur HTTP (`cmd/loupe/main.go`).
+
+### Tests
+- Ajout de `TestTransportsSansKeepAlive` dans `internal/probe/probe_extra2_test.go`.
+
 ## [0.8.5] - 2026-12-06
 
 ### Sécurité
