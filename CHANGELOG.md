@@ -3,6 +3,14 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.7] - 2026-12-06
+
+### Ajouté
+- **Débit réseau hôte (`systeme` et `agent`)** : mesure du trafic Rx/Tx (`Réseau ↓… ↑…`) depuis `/proc/1/net/dev` (en filtrant `lo`, `br-*`, `docker*`, `veth*`, `wg*`, etc.), remonté automatiquement dans la sonde `systeme` et dans `RapportAgent` (`net_rx_bps`, `net_tx_bps`).
+
+### Tests
+- Ajout de `TestReseauNetDevFixtures` dans `internal/probe/probe_extra2_test.go`.
+
 ## [0.8.6] - 2026-12-06
 
 ### Corrigé
