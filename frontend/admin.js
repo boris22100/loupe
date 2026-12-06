@@ -394,6 +394,7 @@ function renderGroupSelects() {
 populateGroupSelect(elBulkGroup, elBulkNewGroupWrap, false);
 populateGroupSelect(elPgGroup, elPgNewGroupWrap, true);
 }
+let agentsMeta = { version_serveur: "", agents: {} };
 async function chargerAgentsMeta() {
   try {
     const resp = await fetch("/api/admin/agents", { cache: "no-store" });

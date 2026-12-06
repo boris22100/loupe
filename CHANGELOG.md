@@ -3,6 +3,15 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.3] - 2026-12-06
+
+### Corrigé
+- **Interface `/admin`** : déclaration explicite de `agentsMeta` dans `admin.js` pour restaurer l'affichage des badges de version sur les lignes d'agents.
+
+### Tests
+- **Intégration HTTP (`httptest`)** : couverture des endpoints `GET /api/incidents`, `GET /api/admin/backup` (auth `401`, login, vérification de l'archive `.tar.gz`) et `POST /api/agent/push` (HMAC-SHA256 valide/altéré/expiré + fallback Bearer).
+- **Couverture `internal/probe` & `internal/agent`** : ajout de tests unitaires (TCP, HTTP 503, AdGuard, Agent/expiration, Blueprint Pangolin, registre et températures `hwmon`).
+
 ## [0.8.2] - 2026-12-06
 
 ### Corrigé
