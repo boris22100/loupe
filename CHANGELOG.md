@@ -3,6 +3,15 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.8.5] - 2026-12-06
+
+### Sécurité
+- **Anti-brute-force sur `POST /api/agent/push`** : limitation dédiée par IP (blocage temporaire de 5 min avec `429 Too Many Requests` et `Retry-After` après 10 échecs d'authentification consécutifs), isolée du limiteur `/admin`.
+- **`SECURITY.md`** : documentation de la protection anti-brute-force sur l'endpoint agent.
+
+### Tests
+- Ajout de `TestIntegrationAgentPushBruteForceIP` dans `internal/server/integration_v08_test.go`.
+
 ## [0.8.4] - 2026-12-06
 
 ### Tests

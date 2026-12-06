@@ -193,3 +193,34 @@ func TestIntegrationAgentPushHMACEtBearer(t *testing.T) {
 		t.Fatalf("push Bearer fallback attendu 200, reçu %d (%s)", recBearer.Code, recBearer.Body.String())
 	}
 }
+
+func TestIntegrationAgentPushBruteForceIP(t *testing.T) {
+	h := setupServeurTestV08(t)
+	payload := `{"agent_id":"node-test","hostname":"node-test"}`
+
+	for i := 0; i < 10; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/agent/push", strings.NewReader(payload))
+		req.RemoteAddr = "198.51.100.42:54321"
+		req.Header.Set("X-Agent-Id", "node-test")
+		req.Header.Set("Authorization", "Bearer mauvais-secret")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("tentative %d: attendu 401, reçu %d", i+1, rec.Code)
+		}
+	}
+
+	// 11e tentative depuis la même IP -> 429 Too Many Requests
+	reqBloquee := httptest.NewRequest(http.MethodPost, "/api/agent/push", strings.NewReader(payload))
+	reqBloquee.RemoteAddr = "198.51.100.42:54322"
+	reqBloquee.Header.Set("X-Agent-Id", "node-test")
+	reqBloquee.Header.Set("Authorization", "Bearer secret-integration-v08")
+	recBloquee := httptest.NewRecorder()
+	h.ServeHTTP(recBloquee, reqBloquee)
+	if recBloquee.Code != http.StatusTooManyRequests {
+		t.Fatalf("11e tentative attendue 429, reçu %d", recBloquee.Code)
+	}
+	if recBloquee.Header().Get("Retry-After") == "" {
+		t.Fatalf("en-tête Retry-After absent sur 429")
+	}
+}
