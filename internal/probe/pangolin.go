@@ -118,7 +118,8 @@ func verifierExternePangolin(ctx context.Context, rawURL string, verifierTLS, ss
 	origHost := parsed.Hostname()
 
 	client := &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout:   10 * time.Second,
+		Transport: probeHTTPTransport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return http.ErrUseLastResponse
@@ -204,6 +205,7 @@ func verifierInternePangolin(ctx context.Context, cible, extHost string) sousRes
 
 	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
 		tr := &http.Transport{
+			DisableKeepAlives: true,
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 		}
 		defer tr.CloseIdleConnections()

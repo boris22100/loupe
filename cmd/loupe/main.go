@@ -132,6 +132,7 @@ func main() {
 		Addr:              addr,
 		Handler:           server.NouveauHandler(moteur, broker, brokerPublic, configPath),
 		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {
