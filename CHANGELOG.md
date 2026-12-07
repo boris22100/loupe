@@ -3,6 +3,18 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.0] - 2026-12-07
+
+### Ajouté
+- **Migrations SQLite versionnées (`schema_version`)** : gestion atomique des migrations dans `internal/storage/migrations.go` avec upgrade sans perte depuis `0.8.x` (`v0 → v1 → v2`) et blocage explicite en cas de downgrade.
+- **Acquittement d'incidents** : colonnes `ack_par`, `ack_unix`, `ack_note` sur `incidents`, endpoints authentifiés `POST`/`DELETE /api/incidents/{id}/ack` et bouton **Ack** / **Retirer ack** dans le journal des incidents (visible uniquement pour les administrateurs connectés).
+
+### Optimisé
+- **Green IT** : passe d'allègement des fichiers JS/HTML (`frontend/`) pour conserver une marge confortable sous le plafond de 150 Ko non compressés.
+
+### Tests
+- Ajout de `internal/storage/migrations_test.go` (upgrade `0.8.x`, idempotence, refus de downgrade) et `TestIntegrationIncidentAck` dans `internal/server/integration_v08_test.go`.
+
 ## [0.8.8] - 2026-12-06
 
 ### Amélioré

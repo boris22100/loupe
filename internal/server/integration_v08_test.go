@@ -224,3 +224,107 @@ func TestIntegrationAgentPushBruteForceIP(t *testing.T) {
 		t.Fatalf("en-tête Retry-After absent sur 429")
 	}
 }
+
+func TestIntegrationIncidentAck(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "loupe.yml")
+	dbPath := filepath.Join(dir, "loupe.db")
+
+	cfgYAML := `general:
+  nom: Loupe Test
+  intervalle: 30s
+  retention_jours: 30
+groupes:
+  - nom: Infrastructure
+    sondes:
+      - id: agent-test
+        nom: Node Test
+        type: agent
+        agent_id: node-test
+        agent_secret: secret-integration-v08
+`
+	if err := os.WriteFile(cfgPath, []byte(cfgYAML), 0o600); err != nil {
+		t.Fatalf("écriture config: %v", err)
+	}
+	t.Setenv("LOUPE_DB", dbPath)
+	t.Setenv("LOUPE_ADMIN_USER", "admin")
+	t.Setenv("LOUPE_ADMIN_PASS", "motdepasse-test-v08")
+
+	cfg, err := config.Charger(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Charger: %v", err)
+	}
+	store, err := storage.Ouvrir(dbPath)
+	if err != nil {
+		t.Fatalf("storage.Ouvrir: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Fermer() })
+
+	if err := store.SuivreIncident("agent-test", "Node Test", "Infrastructure", "erreur", "timeout", time.Now()); err != nil {
+		t.Fatalf("SuivreIncident: %v", err)
+	}
+
+	moteur := engine.Nouveau(cfg, store, nil)
+	h := NouveauHandler(moteur, NouveauBroker(), NouveauBroker(), cfgPath)
+
+	// 1. POST /api/incidents/1/ack sans session -> 401
+	recUnauth := httptest.NewRecorder()
+	h.ServeHTTP(recUnauth, httptest.NewRequest(http.MethodPost, "/api/incidents/1/ack", strings.NewReader(`{"note":"test"}`)))
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("POST ack sans auth attendu 401, reçu %d", recUnauth.Code)
+	}
+
+	// 2. Connexion admin
+	recLogin := httptest.NewRecorder()
+	reqLogin := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"motdepasse-test-v08"}`))
+	reqLogin.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(recLogin, reqLogin)
+	if recLogin.Code != http.StatusOK || len(recLogin.Result().Cookies()) == 0 {
+		t.Fatalf("login admin échoué: %d", recLogin.Code)
+	}
+	cookie := recLogin.Result().Cookies()[0]
+
+	// 3. POST /api/incidents/1/ack authentifié -> 200
+	recAck := httptest.NewRecorder()
+	reqAck := httptest.NewRequest(http.MethodPost, "/api/incidents/1/ack", strings.NewReader(`{"note":"maintenance en cours"}`))
+	reqAck.Header.Set("Content-Type", "application/json")
+	reqAck.AddCookie(cookie)
+	h.ServeHTTP(recAck, reqAck)
+	if recAck.Code != http.StatusOK {
+		t.Fatalf("POST ack attendu 200, reçu %d (%s)", recAck.Code, recAck.Body.String())
+	}
+	var ackResp map[string]any
+	_ = json.Unmarshal(recAck.Body.Bytes(), &ackResp)
+	if ackResp["acquitte"] != true || ackResp["ack_par"] != "admin" || ackResp["ack_note"] != "maintenance en cours" {
+		t.Fatalf("réponse ack inattendue: %v", ackResp)
+	}
+
+	// 4. GET /api/incidents avec session -> peut_ack: true
+	recList := httptest.NewRecorder()
+	reqList := httptest.NewRequest(http.MethodGet, "/api/incidents?limite=10", nil)
+	reqList.AddCookie(cookie)
+	h.ServeHTTP(recList, reqList)
+	var listResp map[string]any
+	_ = json.Unmarshal(recList.Body.Bytes(), &listResp)
+	if listResp["peut_ack"] != true {
+		t.Fatalf("peut_ack attendu true, reçu %v", listResp["peut_ack"])
+	}
+
+	// 5. DELETE /api/incidents/1/ack -> 200
+	recDel := httptest.NewRecorder()
+	reqDel := httptest.NewRequest(http.MethodDelete, "/api/incidents/1/ack", nil)
+	reqDel.AddCookie(cookie)
+	h.ServeHTTP(recDel, reqDel)
+	if recDel.Code != http.StatusOK {
+		t.Fatalf("DELETE ack attendu 200, reçu %d", recDel.Code)
+	}
+
+	// 6. ID inexistant -> 404
+	rec404 := httptest.NewRecorder()
+	req404 := httptest.NewRequest(http.MethodPost, "/api/incidents/9999/ack", strings.NewReader(`{}`))
+	req404.AddCookie(cookie)
+	h.ServeHTTP(rec404, req404)
+	if rec404.Code != http.StatusNotFound {
+		t.Fatalf("POST ack ID inconnu attendu 404, reçu %d", rec404.Code)
+	}
+}

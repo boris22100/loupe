@@ -17,6 +17,10 @@ type Incident struct {
 	FinUnix   int64  `json:"fin_unix"`
 	DureeSec  int64  `json:"duree_sec"`
 	EnCours   bool   `json:"en_cours"`
+	AckPar    string `json:"ack_par,omitempty"`
+	AckUnix   int64  `json:"ack_unix,omitempty"`
+	AckNote   string `json:"ack_note,omitempty"`
+	Acquitte  bool   `json:"acquitte"`
 }
 
 // SuivreIncident ouvre, met à jour ou clôt l'incident courant d'une sonde.
@@ -81,7 +85,7 @@ func (s *Store) ListerIncidents(ctx context.Context, limite int) ([]Incident, er
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, sonde_id, sonde_nom, groupe, statut, motif, debut_unix, fin_unix
+		SELECT id, sonde_id, sonde_nom, groupe, statut, motif, debut_unix, fin_unix, ack_par, ack_unix, ack_note
 		FROM incidents
 		ORDER BY debut_unix DESC, id DESC
 		LIMIT ?`, limite)
@@ -97,10 +101,12 @@ func (s *Store) ListerIncidents(ctx context.Context, limite int) ([]Incident, er
 		if err := rows.Scan(
 			&inc.ID, &inc.SondeID, &inc.SondeNom, &inc.Groupe,
 			&inc.Statut, &inc.Motif, &inc.DebutUnix, &inc.FinUnix,
+			&inc.AckPar, &inc.AckUnix, &inc.AckNote,
 		); err != nil {
 			continue
 		}
 		inc.EnCours = inc.FinUnix == 0
+		inc.Acquitte = inc.AckUnix > 0
 		fin := inc.FinUnix
 		if inc.EnCours {
 			fin = nowUnix
@@ -111,4 +117,36 @@ func (s *Store) ListerIncidents(ctx context.Context, limite int) ([]Incident, er
 		res = append(res, inc)
 	}
 	return res, rows.Err()
+}
+
+// AcquitterIncident marque un incident comme acquitté par un opérateur.
+func (s *Store) AcquitterIncident(ctx context.Context, id int64, par, note string, now time.Time) (bool, error) {
+	if s == nil || s.db == nil || id <= 0 {
+		return false, nil
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE incidents SET ack_par = ?, ack_unix = ?, ack_note = ? WHERE id = ?`,
+		par, now.Unix(), note, id,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// DesacquitterIncident retire l'acquittement d'un incident.
+func (s *Store) DesacquitterIncident(ctx context.Context, id int64) (bool, error) {
+	if s == nil || s.db == nil || id <= 0 {
+		return false, nil
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE incidents SET ack_par = '', ack_unix = 0, ack_note = '' WHERE id = ?`,
+		id,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
