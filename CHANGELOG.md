@@ -3,6 +3,13 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.2] - 2026-12-07
+
+### Ajouté
+- **Tampon local borné dans l'agent (`TamponRapports`)** : conservation FIFO des rapports en cas de coupure réseau (`AGENT_BUFFER_MAX`, 60 par défaut) avec rejeu ordonné et signature HMAC fraîche à la reconnexion.
+- **Vérification des processus Linux (`/proc/<pid>/comm`)** : variable `AGENT_PROCESSUS` (liste séparée par des virgules), remontée dans `RapportAgent.Processus` et alerte `erreur` côté sonde `agent` si un processus attendu est absent.
+- **Sondes `smtp`, `smtps`, `imap` et `imaps`** : vérification des bannières (`220` / `* OK`), négociation `STARTTLS` (`starttls: true` ou port `587`), contrôle d'expiration du certificat TLS et latence en millisecondes (100 % bibliothèque standard).
+
 ## [0.9.1] - 2026-12-07
 
 ### Ajouté

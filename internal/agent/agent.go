@@ -37,7 +37,8 @@ type RapportAgent struct {
 	DockerTotal   int     `json:"docker_total,omitempty"`
 	DockerPresent bool    `json:"docker_present,omitempty"`
 	NetRxBps      float64 `json:"net_rx_bps,omitempty"`
-	NetTxBps      float64 `json:"net_tx_bps,omitempty"`
+	NetTxBps      float64         `json:"net_tx_bps,omitempty"`
+	Processus     map[string]bool `json:"processus,omitempty"`
 }
 
 type EntreeAgent struct {
@@ -109,6 +110,7 @@ type collecteur struct {
 	sysDir     string
 	rootfsDir  string
 	dockerSock string
+	processus  []string
 	prevTotal  uint64
 	prevIdle   uint64
 	hasPrevCPU bool
@@ -381,6 +383,7 @@ func (c *collecteur) collecter(ctx context.Context) RapportAgent {
 		DockerPresent: dPresent,
 		NetRxBps:      netRx,
 		NetTxBps:      netTx,
+		Processus:     verifierProcessus(c.procDir, c.processus),
 	}
 }
 
@@ -405,6 +408,7 @@ func Demarrer(ctx context.Context) error {
 		sysDir:     choisirChemin("AGENT_SYS", "/host/sys", "/sys"),
 		rootfsDir:  choisirChemin("AGENT_ROOTFS", "/host/rootfs", "/"),
 		dockerSock: strings.TrimSpace(os.Getenv("AGENT_DOCKER_SOCK")),
+		processus:  parseListeProcessus(os.Getenv("AGENT_PROCESSUS")),
 	}
 	if col.dockerSock == "" {
 		col.dockerSock = "/var/run/docker.sock"
@@ -413,36 +417,59 @@ func Demarrer(ctx context.Context) error {
 	pushURL := endpoint + "/api/agent/push"
 	client := &http.Client{Timeout: 10 * time.Second}
 
-	envoyer := func() {
-		rep := col.collecter(ctx)
+	tailleTampon := TailleTamponDefaut
+	if raw := strings.TrimSpace(os.Getenv("AGENT_BUFFER_MAX")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 1000 {
+			tailleTampon = n
+		}
+	}
+	tampon := NouveauTampon(tailleTampon)
+
+	pousserRapport := func(rep RapportAgent) error {
 		body, err := json.Marshal(rep)
 		if err != nil {
-			log.Printf("agent encodage JSON : %v", err)
-			return
+			return fmt.Errorf("encodage JSON : %w", err)
 		}
 		pCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 
 		req, err := http.NewRequestWithContext(pCtx, http.MethodPost, pushURL, bytes.NewReader(body))
 		if err != nil {
-			log.Printf("agent requête : %v", err)
-			return
+			return fmt.Errorf("requête : %w", err)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		ts := time.Now().Unix()
 		req.Header.Set("X-Agent-Timestamp", strconv.FormatInt(ts, 10))
 		req.Header.Set("X-Agent-Signature", SignerRequete(secret, ts, body))
 		req.Header.Set("X-Agent-Id", agentID)
-		req.Header.Set("User-Agent", "Loupe-Agent/" + version.Version)
+		req.Header.Set("User-Agent", "Loupe-Agent/"+version.Version)
 
 		resp, err := client.Do(req)
 		if err != nil {
-			log.Printf("agent push vers %s échoué : %v", pushURL, err)
-			return
+			return err
 		}
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			log.Printf("agent push refusé par %s : HTTP %d", pushURL, resp.StatusCode)
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		return nil
+	}
+
+	envoyer := func() {
+		rep := col.collecter(ctx)
+		if tampon.Len() > 0 {
+			rejoues := tampon.ViderAvec(pousserRapport)
+			if rejoues > 0 {
+				log.Printf("agent : %d rapport(s) rejoué(s) depuis le tampon (%d restant)", rejoues, tampon.Len())
+			}
+			if tampon.Len() > 0 {
+				tampon.Ajouter(rep)
+				return
+			}
+		}
+		if err := pousserRapport(rep); err != nil {
+			tampon.Ajouter(rep)
+			log.Printf("agent push vers %s échoué (%v) — mis en tampon (%d/%d)", pushURL, err, tampon.Len(), tailleTampon)
 		}
 	}
 

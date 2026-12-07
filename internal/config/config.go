@@ -100,6 +100,7 @@ type Groupe struct {
 }
 
 type Sonde struct {
+	StartTLS bool `yaml:"starttls,omitempty" json:"starttls,omitempty"`
 	ID            string   `yaml:"-" json:"id,omitempty"`
 	Nom           string   `yaml:"nom" json:"nom"`
 	Type          string   `yaml:"type" json:"type"`

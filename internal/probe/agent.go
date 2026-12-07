@@ -3,6 +3,7 @@ package probe
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -116,6 +117,22 @@ func checkAgent(_ context.Context, s config.Sonde) Resultat {
 	if r.DockerPresent && r.DockerActifs < r.DockerTotal {
 		elever("degrade")
 	}
+	var procManquants []string
+	procTotal := len(r.Processus)
+	procActifs := 0
+	if procTotal > 0 {
+		for nom, actif := range r.Processus {
+			if actif {
+				procActifs++
+			} else {
+				procManquants = append(procManquants, nom)
+			}
+		}
+		sort.Strings(procManquants)
+		if len(procManquants) > 0 {
+			elever("erreur")
+		}
+	}
 
 	parties := make([]string, 0, 7)
 	if r.Hostname != "" {
@@ -137,6 +154,13 @@ func checkAgent(_ context.Context, s config.Sonde) Resultat {
 	}
 	if r.NetRxBps > 0 || r.NetTxBps > 0 {
 		parties = append(parties, formaterDebitPaire(r.NetRxBps, r.NetTxBps))
+	}
+	if procTotal > 0 {
+		if len(procManquants) > 0 {
+			parties = append(parties, fmt.Sprintf("Proc %d/%d (KO: %s)", procActifs, procTotal, strings.Join(procManquants, ",")))
+		} else {
+			parties = append(parties, fmt.Sprintf("Proc %d/%d", procActifs, procTotal))
+		}
 	}
 	if r.UptimeSec > 0 {
 		parties = append(parties, "up "+fmtDureeCourte(r.UptimeSec))
