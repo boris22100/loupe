@@ -318,19 +318,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		}
 		tsHdr := strings.TrimSpace(r.Header.Get("X-Agent-Timestamp"))
 		sigHdr := strings.TrimSpace(r.Header.Get("X-Agent-Signature"))
-		var autorise bool
-		if tsHdr != "" || sigHdr != "" {
-			autorise = moteur.VerifierAgentHMAC(agentID, tsHdr, sigHdr, rawBody, time.Now())
-		} else {
-			secret := ""
-			authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
-			if strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
-				secret = strings.TrimSpace(authHdr[7:])
-			} else {
-				secret = strings.TrimSpace(r.Header.Get("X-Agent-Secret"))
-			}
-			autorise = moteur.VerifierAgent(agentID, secret)
-		}
+		autorise := tsHdr != "" && sigHdr != "" && moteur.VerifierAgentHMAC(agentID, tsHdr, sigHdr, rawBody, time.Now())
 		if !autorise {
 			limAgent.enregistrerEchec(ipClient, time.Now())
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Agent non autorisé."})
@@ -641,6 +629,17 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		ecrireJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("/logo.svg", func(w http.ResponseWriter, r *http.Request) {
+		data, err := frontend.Fichiers.ReadFile("favicon.svg")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(data)
 	})
 
 	mux.HandleFunc("/api/incidents", func(w http.ResponseWriter, r *http.Request) {

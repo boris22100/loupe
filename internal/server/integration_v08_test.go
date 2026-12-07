@@ -183,14 +183,14 @@ func TestIntegrationAgentPushHMACEtBearer(t *testing.T) {
 		t.Fatalf("push HMAC expiré attendu 401, reçu %d", recExp.Code)
 	}
 
-	// 4. Fallback Bearer (rétrocompatibilité 0.7.x) -> 200
+	// 4. Ancien mode Bearer (0.7.x) supprimé -> 401
 	reqBearer := httptest.NewRequest(http.MethodPost, "/api/agent/push", bytes.NewReader(body))
 	reqBearer.Header.Set("X-Agent-Id", "node-test")
 	reqBearer.Header.Set("Authorization", "Bearer "+secret)
 	recBearer := httptest.NewRecorder()
 	h.ServeHTTP(recBearer, reqBearer)
-	if recBearer.Code != http.StatusOK {
-		t.Fatalf("push Bearer fallback attendu 200, reçu %d (%s)", recBearer.Code, recBearer.Body.String())
+	if recBearer.Code != http.StatusUnauthorized {
+		t.Fatalf("push Bearer legacy attendu 401, reçu %d (%s)", recBearer.Code, recBearer.Body.String())
 	}
 }
 
@@ -334,4 +334,142 @@ groupes:
 	if rec404.Code != http.StatusNotFound {
 		t.Fatalf("POST ack ID inconnu attendu 404, reçu %d", rec404.Code)
 	}
+}
+
+func TestIntegrationBackupEtRestauration(t *testing.T) {
+	srcDir := t.TempDir()
+	cfgPath := filepath.Join(srcDir, "loupe.yml")
+	dbPath := filepath.Join(srcDir, "loupe.db")
+
+	cfgYAML := `general:
+  nom: Loupe Restore
+  intervalle: 30s
+  retention_jours: 30
+groupes:
+  - nom: Messagerie
+    sondes:
+      - id: mail-smtp
+        nom: Stalwart SMTP
+        type: smtp
+        cible: mail.mallach.fr:587
+        starttls: true
+`
+	if err := os.WriteFile(cfgPath, []byte(cfgYAML), 0o600); err != nil {
+		t.Fatalf("write cfg: %v", err)
+	}
+	t.Setenv("LOUPE_DB", dbPath)
+	t.Setenv("LOUPE_ADMIN_USER", "admin")
+	t.Setenv("LOUPE_ADMIN_PASS", "motdepasse-restore-v094")
+
+	cfg, err := config.Charger(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Charger: %v", err)
+	}
+	store, err := storage.Ouvrir(dbPath)
+	if err != nil {
+		t.Fatalf("storage.Ouvrir: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Fermer() })
+
+	if err := store.SuivreIncident("mail-smtp", "Stalwart SMTP", "Messagerie", "erreur", "timeout 587", time.Now()); err != nil {
+		t.Fatalf("SuivreIncident: %v", err)
+	}
+	h := NouveauHandler(engine.Nouveau(cfg, store, nil), NouveauBroker(), NouveauBroker(), cfgPath)
+
+	// Login + acquittement via API avant backup
+	recLogin := httptest.NewRecorder()
+	reqLogin := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"motdepasse-restore-v094"}`))
+	reqLogin.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(recLogin, reqLogin)
+	cookie := recLogin.Result().Cookies()[0]
+
+	recAck := httptest.NewRecorder()
+	reqAck := httptest.NewRequest(http.MethodPost, "/api/incidents/1/ack", strings.NewReader(`{"note":"migration en cours"}`))
+	reqAck.Header.Set("Content-Type", "application/json")
+	reqAck.AddCookie(cookie)
+	h.ServeHTTP(recAck, reqAck)
+	if recAck.Code != http.StatusOK {
+		t.Fatalf("ack avant backup attendu 200, reçu %d (%s)", recAck.Code, recAck.Body.String())
+	}
+
+	recBkp := httptest.NewRecorder()
+	reqBkp := httptest.NewRequest(http.MethodGet, "/api/admin/backup", nil)
+	reqBkp.AddCookie(cookie)
+	h.ServeHTTP(recBkp, reqBkp)
+	if recBkp.Code != http.StatusOK {
+		t.Fatalf("backup attendu 200, reçu %d", recBkp.Code)
+	}
+
+	// Extraction dans un dossier vierge et redémarrage complet sur les fichiers restaurés
+	restoreDir := t.TempDir()
+	gzr, err := gzip.NewReader(bytes.NewReader(recBkp.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	defer gzr.Close()
+	tr := tar.NewReader(gzr)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("tar.Next: %v", err)
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatalf("ReadAll %s: %v", hdr.Name, err)
+		}
+		if err := os.WriteFile(filepath.Join(restoreDir, filepath.Base(hdr.Name)), data, 0o600); err != nil {
+			t.Fatalf("write restored %s: %v", hdr.Name, err)
+		}
+	}
+
+	restoredCfg, err := config.Charger(filepath.Join(restoreDir, "loupe.yml"))
+	if err != nil || restoredCfg.General.Nom != "Loupe Restore" || !restoredCfg.Groupes[0].Sondes[0].StartTLS {
+		t.Fatalf("config restaurée invalide: err=%v cfg=%+v", err, restoredCfg)
+	}
+	restoredStore, err := storage.Ouvrir(filepath.Join(restoreDir, "loupe.db"))
+	if err != nil {
+		t.Fatalf("storage.Ouvrir restauré: %v", err)
+	}
+	t.Cleanup(func() { _ = restoredStore.Fermer() })
+
+	restoredH := NouveauHandler(engine.Nouveau(restoredCfg, restoredStore, nil), NouveauBroker(), NouveauBroker(), filepath.Join(restoreDir, "loupe.yml"))
+	recInc := httptest.NewRecorder()
+	restoredH.ServeHTTP(recInc, httptest.NewRequest(http.MethodGet, "/api/incidents?sonde_id=mail-smtp&jours=7", nil))
+	if recInc.Code != http.StatusOK || !strings.Contains(recInc.Body.String(), "migration en cours") {
+		t.Fatalf("incident acquitté absent après restauration: %d %s", recInc.Code, recInc.Body.String())
+	}
+}
+
+func TestContratAPIv1(t *testing.T) {
+	h := setupServeurTestV08(t)
+
+	verifierCles := func(path string, cles []string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s attendu 200, reçu %d", path, rec.Code)
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &obj); err != nil {
+			t.Fatalf("%s JSON invalide: %v", path, err)
+		}
+		for _, k := range cles {
+			if _, ok := obj[k]; !ok {
+				t.Fatalf("%s : clé contrat %q absente (%s)", path, k, rec.Body.String())
+			}
+		}
+	}
+
+	recSante := httptest.NewRecorder()
+	h.ServeHTTP(recSante, httptest.NewRequest(http.MethodGet, "/sante", nil))
+	if recSante.Code != http.StatusOK || strings.TrimSpace(recSante.Body.String()) != "ok" {
+		t.Fatalf("/sante attendu 200 'ok', reçu %d %q", recSante.Code, recSante.Body.String())
+	}
+	verifierCles("/api/etat", []string{"nom", "statut_global", "total_ok", "total_degrade", "total_erreur", "maintenance", "groupes"})
+	verifierCles("/api/statut", []string{"titre", "statut_global", "maintenance", "options", "groupes"})
+	verifierCles("/api/incidents?limite=5", []string{"incidents", "peut_ack"})
 }

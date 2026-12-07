@@ -3,6 +3,20 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.4] - 2026-12-07
+
+### Sécurité & Contrat pré-1.0
+- **Suppression définitive du fallback `Bearer` (`0.7.x`)** : `POST /api/agent/push` exige désormais exclusivement une signature HMAC-SHA256 valide (`X-Agent-Id`, `X-Agent-Timestamp`, `X-Agent-Signature`).
+- **Contrat API v1 verrouillé** : ajout de `TestContratAPIv1` (`/sante`, `/api/etat`, `/api/statut`, `/api/incidents`) et `TestIntegrationBackupEtRestauration` (export `.tar.gz`, extraction à froid, réouverture SQLite/YAML et vérification de l'intégrité des incidents acquittés).
+
+### Optimisé (Green IT)
+- **Dédoublonnage de `logo.svg`** (servi depuis `favicon.svg` embarqué) et compaction des assets JS/HTML (`frontend/`) : poids ramené à **142,8 Ko** brut (`36,5 Ko` gzip).
+
+### Qualité, CI & Documentation
+- **Couverture `internal/probe` portée à 71,7 %** (globale **64,2 %**) : tests locaux sans dépendance externe pour `pangolin`, `docker`, `docker_conteneur`, `systeme`, `temperature` et `dns`.
+- **CI GitHub Actions** : relèvement du seuil minimal de couverture de `25 %` à `55 %` (en complément de `staticcheck`, `govulncheck`, `Trivy` et `checksums.txt`).
+- **Documentation** : alignement de `SECURITY.md`, `ACCESSIBILITY.md` et `README.md` sur l'ensemble des nouveautés `0.9.x`.
+
 ## [0.9.3] - 2026-12-07
 
 ### Ajouté
