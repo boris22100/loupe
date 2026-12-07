@@ -3,6 +3,12 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.1] - 2026-12-07
+
+### Ajouté
+- **Filtres & tri sur la vue *Tous*** : recherche instantanée par nom/détail/groupe, case **Masquer les OK** et tri **Anomalies en tête** (`erreur` → `degrade` → `vide` → `ok`).
+- **Incidents 7 jours dans le tiroir détaillé** : support des paramètres `?sonde_id=...&jours=7` sur `GET /api/incidents` (`ListerIncidentsSonde`) et section dédiée dans le tiroir avec statut d'acquittement.
+
 ## [0.9.0] - 2026-12-07
 
 ### Ajouté

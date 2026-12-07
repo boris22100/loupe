@@ -47,7 +47,7 @@
 <div id="dash-maint" class="maint-banner hidden" role="status" aria-live="polite"></div>
 <section class="browser-shell" aria-label="Groupes de sondes">
 <div id="group-tabs" class="browser-tabs" role="tablist" aria-label="Groupes de sondes"></div>
-<main id="main-content" class="browser-panel" role="tabpanel" tabindex="-1"><div id="groupes"></div></main>
+<main id="main-content" class="browser-panel" role="tabpanel" tabindex="-1"><div id="tous-toolbar" class="drawer-toolbar hidden"><input id="tous-q" type="search" placeholder="Filtrer par nom ou détail…" aria-label="Filtrer les sondes" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:12.5px;min-width:210px"><label class="check-field"><input id="tous-no-ok" type="checkbox">Masquer les OK</label><label class="check-field"><input id="tous-tri" type="checkbox" checked>Anomalies en tête</label></div><div id="groupes"></div></main>
 </section>
 <details id="inc-box" class="admin-card" style="margin-top:12px"><summary>Journal des incidents</summary><div id="inc-list"></div></details>
 <footer class="footer">
@@ -109,6 +109,7 @@
 <h3 class="section-title">Transitions &amp; incidents récents</h3>
 <ul id="incidents-list" class="incidents-list"></ul>
 </section>
+<section class="incidents-box"><h3 class="section-title">Incidents (7 jours)</h3><ul id="drawer-inc-7j" class="incidents-list"></ul></section>
 </div>
 </aside>
 </div>
