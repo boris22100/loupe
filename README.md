@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/logo.svg" width="84" alt="Logo Loupe">
+  <img src="frontend/favicon.svg" width="84" alt="Logo Loupe">
 </p>
 
 # Loupe
