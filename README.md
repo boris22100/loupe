@@ -148,7 +148,7 @@ Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même bina
 
 1. Dans `/admin`, ajoute une sonde **Agent distant (Push)**, génère son `AGENT_SECRET` et clique sur **Enregistrer et appliquer**.
 2. Clique sur **Déployer** pour copier le bloc **Docker Compose**, **Service `systemd`** (`amd64` / `arm64`) ou **Docker Run** pré-rempli.
-3. Si Loupe est protégé par le SSO Pangolin, ajoute une règle `allow` sur `/api/agent/push` (chaque agent signe ses requêtes en **HMAC-SHA256** avec fenêtre anti-rejeu ±5 min ; le mode `Bearer` reste toléré pour les agents `0.7.x`).
+3. Si Loupe est protégé par le SSO Pangolin, ajoute une règle `allow` sur `/api/agent/push` (chaque agent signe ses requêtes en **HMAC-SHA256** avec fenêtre anti-rejeu ±5 min ; authentification HMAC-SHA256 obligatoire).
 4. **Résilience & processus :** en cas de coupure réseau, l'agent tamponne les rapports en FIFO (`AGENT_BUFFER_MAX`, défaut `60`) et les rejoue avec une signature HMAC fraîche à la reconnexion. Définis `AGENT_PROCESSUS=stalwart-mail,nginx` pour alerter en erreur si un processus Linux attendu disparaît.
 
 ### Mise à jour des agents

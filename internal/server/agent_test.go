@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"strconv"
 	"testing"
 	"time"
 
@@ -92,10 +93,22 @@ groupes:
 		t.Fatalf("push sur LOUPE_STATUT_HOST attendu 404, reçu %d", recPub.Code)
 	}
 
-	// 4. Push valide -> 200 et sonde OK
+	// 3b. Ancien mode Bearer (0.7.x) refusé -> 401
+	reqLegacy := httptest.NewRequest(http.MethodPost, "https://loupe.example.org/api/agent/push", strings.NewReader(payload))
+	reqLegacy.Header.Set("X-Agent-Id", "pidns")
+	reqLegacy.Header.Set("Authorization", "Bearer secret-agent-pidns-0123456789")
+	recLegacy := httptest.NewRecorder()
+	h.ServeHTTP(recLegacy, reqLegacy)
+	if recLegacy.Code != http.StatusUnauthorized {
+		t.Fatalf("push Bearer legacy attendu 401, reçu %d", recLegacy.Code)
+	}
+
+	// 4. Push HMAC valide -> 200 et sonde OK
+	ts := time.Now().Unix()
 	reqOK := httptest.NewRequest(http.MethodPost, "https://loupe.example.org/api/agent/push", strings.NewReader(payload))
 	reqOK.Header.Set("X-Agent-Id", "pidns")
-	reqOK.Header.Set("Authorization", "Bearer secret-agent-pidns-0123456789")
+	reqOK.Header.Set("X-Agent-Timestamp", strconv.FormatInt(ts, 10))
+	reqOK.Header.Set("X-Agent-Signature", agent.SignerRequete("secret-agent-pidns-0123456789", ts, []byte(payload)))
 	recOK := httptest.NewRecorder()
 	h.ServeHTTP(recOK, reqOK)
 	if recOK.Code != http.StatusOK {
