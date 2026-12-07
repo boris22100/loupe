@@ -3,6 +3,17 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.0] - 2026-12-07
+
+Première version stable de **Loupe** — contrat externe gelé en SemVer `1.x` (voir [COMPATIBILITY.md](COMPATIBILITY.md)).
+
+### Points clés de la `1.0.0`
+- **Surveillance complète & autonome** : sondes `pangolin` (externe TLS/SSO + interne), `http`/`https`, `tcp`, `ping` ICMP non privilégié, `tls`, `dns`, `adguard`, `docker`, `docker_conteneur`, `systeme`, `temperature`, `smtp`/`smtps`/`imap`/`imaps` (`STARTTLS`) et `agent`.
+- **Agents Push durcis (HMAC-SHA256 uniquement)** : zéro port entrant, anti-rejeu `±5 min`, anti-brute-force par IP, tampon FIFO local (`AGENT_BUFFER_MAX`) et surveillance de processus Linux (`AGENT_PROCESSUS`).
+- **Exploitation & résilience** : stockage SQLite avec migrations atomiques (`schema_version`), vue *Tous* filtrable, tiroir d'historique 7 jours, acquittement d'incidents (`Ack`), fenêtres de maintenance, page publique isolée (`/statut` / `LOUPE_STATUT_HOST`) et sauvegarde/restauration à chaud (`GET /api/admin/backup`).
+- **Sobriété & accessibilité** : interface sans dépendance ni CDN (< 150 Ko brut / < 50 Ko gzip), 3 thèmes WCAG 2.1 AA (`BoWiz`, `Sombre`, `Clair`).
+- **Sécurité & chaîne logicielle** : image `FROM scratch` non privilégiée (`1000:1000`), `go vet`, `staticcheck`, `go test -race` (couverture > 64 % + seeds de fuzzing), `govulncheck`, scan `Trivy` bloquant, SBOM SPDX (`Syft`), signature et attestation `Cosign` keyless sur GHCR et `checksums.txt`.
+
 ## [0.9.5] - 2026-12-07
 
 ### Contrat & Documentation pré-1.0
