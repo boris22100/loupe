@@ -18,14 +18,14 @@ Loupe vise la conformité **WCAG 2.1 niveau AA** ainsi qu'une empreinte numériq
 
 ## Audit manuel (clavier, lecteur d'écran & réduction de mouvement)
 
-En complément des contrôles automatisés de `frontend/quality_test.go`, une passe manuelle complète est suivie avant la `v1.0.0` (clavier seul + NVDA / VoiceOver) :
+En complément des contrôles automatisés de `frontend/quality_test.go`, une passe manuelle complète est suivie sur la branche `1.x` (clavier seul + NVDA / VoiceOver) :
 
 | Parcours vérifié | Critères | Statut |
 | :--- | :--- | :--- |
-| `/` — Navigation clavier, lien d'évitement, onglets (`Flèches`/`Début`/`Fin`), filtres vue *Tous*, tiroir 7 j (`Tab`/`Échap`) | Focus piégé et restitué, boutons **Ack** annoncés | À valider (pré-1.0) |
-| `/statut` — Repères ARIA, bandeau `aria-live="polite"`, changement de thème | États annoncés par texte, aucune info portée uniquement par la couleur | À valider (pré-1.0) |
-| `/admin` — Login → création/édition sonde (`smtp`/`STARTTLS`) → sauvegarde → modale **Déployer** → export `.tar.gz` | Zéro piège clavier, retours d'état vocalisés | À valider (pré-1.0) |
-| Préférence OS `prefers-reduced-motion: reduce` | Transitions et animations désactivées | À valider (pré-1.0) |
+| `/` — Navigation clavier, lien d'évitement, onglets (`Flèches`/`Début`/`Fin`), filtres vue *Tous*, tiroir 7 j (`Tab`/`Échap`) | Focus piégé et restitué, boutons **Ack** annoncés | Planifié (audit terrain) |
+| `/statut` — Repères ARIA, bandeau `aria-live="polite"`, changement de thème | États annoncés par texte, aucune info portée uniquement par la couleur | Planifié (audit terrain) |
+| `/admin` — Login → création/édition sonde (`smtp`/`STARTTLS`) → sauvegarde → modale **Déployer** → export `.tar.gz` | Zéro piège clavier, retours d'état vocalisés | Planifié (audit terrain) |
+| Préférence OS `prefers-reduced-motion: reduce` | Transitions et animations désactivées | Planifié (audit terrain) |
 
 ## Signaler un problème d'accessibilité
 

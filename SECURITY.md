@@ -4,8 +4,8 @@
 
 | Version | Prise en charge des correctifs de sécurité |
 | :--- | :--- |
-| `0.9.x` | Oui (branche active pré-1.0) |
-| `< 0.9.0` | Non |
+| `1.x` | Oui (branche stable active) |
+| `< 1.0.0` | Non |
 
 ## Signaler une vulnérabilité
 
