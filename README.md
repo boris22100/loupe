@@ -176,6 +176,44 @@ Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même bina
 - **Migrations SQLite atomiques (`schema_version`) :** montée de version automatique et sans perte au démarrage, avec refus explicite de démarrage en cas de downgrade vers un binaire plus ancien.
 - **Sauvegarde à chaud :** `GET /api/admin/backup` (authentifié admin) génère une archive `.tar.gz` contenant la configuration YAML et un snapshot cohérent de la base SQLite.
 
+### Restauration depuis une archive `loupe-backup-*.tar.gz`
+
+1. **Arrêter l'instance** avant toute écriture sur la base SQLite :
+   ```bash
+   docker compose down
+   ```
+2. **Extraire l'archive** dans un dossier temporaire et vérifier son contenu (`loupe.yml` + `loupe.db`) :
+   ```bash
+   mkdir -p /tmp/loupe-restore && tar -xzf loupe-backup-*.tar.gz -C /tmp/loupe-restore
+   ```
+3. **Remplacer les fichiers et purger les journaux WAL résiduels** (indispensable pour éviter une corruption SQLite) :
+   ```bash
+   cp /tmp/loupe-restore/loupe.yml config/loupe.yml
+   rm -f data/loupe.db-wal data/loupe.db-shm
+   cp /tmp/loupe-restore/loupe.db data/loupe.db
+   ```
+4. **Rétablir les droits UID/GID `1000:1000`** (conteneur non privilégié) :
+   ```bash
+   sudo chown 1000:1000 config/loupe.yml data/loupe.db
+   chmod 600 config/loupe.yml data/loupe.db
+   ```
+5. **Redémarrer et contrôler les logs** (`schema_version` vérifiée automatiquement, refus de démarrage si le binaire est plus ancien que la base) :
+   ```bash
+   docker compose up -d && docker compose logs -n 30 loupe
+   curl -fsS http://127.0.0.1:8080/sante
+   ```
+
+---
+
+## Périmètre 1.0 (choix assumés)
+
+Loupe assume une conception minimaliste et focalisée sur l'auto-hébergement :
+- **Langue unique** : interface, messages et documentation en français.
+- **3 thèmes intégrés** (`BoWiz`, `Sombre`, `Clair`) vérifiés WCAG 2.1 AA, sans moteur de thèmes externes.
+- **SQLite embarqué uniquement** : pas d'export Prometheus (`/metrics`) ni de base TSDB externe ; rétention glissante configurable.
+- **Administration mono-utilisateur** (`LOUPE_ADMIN_USER` / `LOUPE_ADMIN_PASS`) : la gestion multi-utilisateurs ou OIDC/SSO est déléguée au reverse proxy amont (Pangolin, Traefik, Authelia…).
+- **Sobriété stricte** : budget frontend `< 150 Ko` brut (`< 50 Ko` gzip) et zéro ressource externe.
+
 ---
 
 ## Tests & Documentation

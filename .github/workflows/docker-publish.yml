@@ -1,4 +1,4 @@
-name: Tests, scan Trivy, publication Docker GHCR et binaires Release
+name: Tests, scan Trivy, publication Docker GHCR, SBOM/Cosign et binaires Release
 
 on:
   push:
@@ -14,7 +14,7 @@ env:
 
 jobs:
   tests:
-    name: Tests unitaires (sécurité, Green IT, accessibilité, agent)
+    name: Tests unitaires (sécurité, Green IT, accessibilité, agent, fuzz seeds)
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le dépôt
@@ -65,13 +65,14 @@ jobs:
             loupe-scan:ci
 
   build-and-push:
-    name: Compiler et publier l'image Docker multi-architecture
+    name: Compiler, publier, générer SBOM et signer l'image GHCR
     needs: [tests, trivy-scan]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
@@ -102,6 +103,7 @@ jobs:
             type=sha,prefix=sha-
 
       - name: Compiler et publier l'image multi-architecture
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -112,9 +114,34 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Installer Syft
+        uses: anchore/sbom-action/download-syft@v0
+
+      - name: Générer le SBOM SPDX de l'image publiée
+        run: |
+          IMAGE_REF="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}"
+          syft "${IMAGE_REF}" -o spdx-json=loupe-image.spdx.json
+
+      - name: Installer Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Signer et attester l'image GHCR (Cosign keyless OIDC)
+        env:
+          IMAGE_REF: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "${IMAGE_REF}"
+          cosign attest --yes --predicate loupe-image.spdx.json --type spdxjson "${IMAGE_REF}"
+
+      - name: Transmettre le SBOM pour la GitHub Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: loupe-sbom
+          path: loupe-image.spdx.json
+          retention-days: 1
+
   release-binaries:
-    name: Publier les binaires statiques (systemd amd64 / arm64)
-    needs: [tests, trivy-scan]
+    name: Publier les binaires statiques, checksums et SBOM
+    needs: [tests, trivy-scan, build-and-push]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -128,19 +155,25 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Récupérer le SBOM de l'image
+        uses: actions/download-artifact@v4
+        with:
+          name: loupe-sbom
+          path: dist
+
       - name: Compiler les binaires statiques Linux
         run: |
           mkdir -p dist
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/loupe-linux-amd64 ./cmd/loupe
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/loupe-linux-arm64 ./cmd/loupe
-          (cd dist && sha256sum loupe-linux-* > checksums.txt)
+          (cd dist && sha256sum loupe-linux-* loupe-image.spdx.json > checksums.txt)
 
       - name: Publier la GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/loupe-linux-amd64 dist/loupe-linux-arm64 dist/checksums.txt \
+          gh release create "$TAG" dist/loupe-linux-amd64 dist/loupe-linux-arm64 dist/loupe-image.spdx.json dist/checksums.txt \
             --title "Loupe $TAG" \
-            --notes "Image Docker GHCR multi-arch (FROM scratch, validée Trivy) et binaires statiques Linux (amd64 / arm64) pour le mode serveur et --agent." \
-            || gh release upload "$TAG" dist/loupe-linux-amd64 dist/loupe-linux-arm64 dist/checksums.txt --clobber
+            --notes "Image Docker GHCR multi-arch (FROM scratch, validée Trivy, signée Cosign + SBOM SPDX) et binaires statiques Linux (amd64 / arm64) pour le mode serveur et --agent." \
+            || gh release upload "$TAG" dist/loupe-linux-amd64 dist/loupe-linux-arm64 dist/loupe-image.spdx.json dist/checksums.txt --clobber
