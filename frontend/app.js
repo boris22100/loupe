@@ -234,28 +234,29 @@ title="Afficher tous les groupes">
 elGroupTabs.innerHTML = tabsHtml + allTabHtml;
 const elMainPanel = document.getElementById("main-content");
 if (elMainPanel) elMainPanel.setAttribute("aria-labelledby", activeTabId);
+const tbTous = document.getElementById("tous-toolbar");
+if (tbTous) tbTous.classList.toggle("hidden", ongletActif !== "__tous__");
 if (ongletActif === "__tous__") {
-elGroupes.innerHTML = `
-<div class="groupes-stack">
-${groupes
-.map((grp) => {
+const q = ((document.getElementById("tous-q") || {}).value || "").trim().toLowerCase();
+const noOk = !!(document.getElementById("tous-no-ok") || {}).checked;
+const tri = !!(document.getElementById("tous-tri") || {}).checked;
+const poids = { erreur: 0, degrade: 1, vide: 2, ok: 3 };
+const blocs = groupes.map((grp) => {
+let sondes = (grp.sondes || []).filter((s) => {
+if (noOk && s.statut === "ok") return false;
+if (!q) return true;
+return `${s.nom || ""} ${s.detail || ""} ${grp.nom || ""}`.toLowerCase().includes(q);
+});
+if (tri) sondes = sondes.slice().sort((a, b) => (poids[a.statut] ?? 9) - (poids[b.statut] ?? 9));
+if ((q || noOk) && sondes.length === 0) return "";
 const st = statutGroupe(grp);
 const badgeTexte = grp.total === 0 ? "Vide" : `${grp.ok}/${grp.total}`;
-const corps =
-(grp.sondes || []).length > 0
-? `<div class="sonde-list">${grp.sondes.map(renderSondeRow).join("")}</div>`
+const corps = sondes.length > 0
+? `<div class="sonde-list">${sondes.map(renderSondeRow).join("")}</div>`
 : `<div class="panel-empty"><span>Aucune sonde configurée dans ce groupe.</span></div>`;
-return `
-<div class="groupe-section-bar">
-<span class="groupe-nom">${esc(grp.nom)}</span>
-<span class="tab-badge ${esc(st)}"><span class="tab-badge-dot"></span>${esc(badgeTexte)}</span>
-</div>
-${corps}
-`;
-})
-.join("")}
-</div>
-`;
+return `<div class="groupe-section-bar"><span class="groupe-nom">${esc(grp.nom)}</span><span class="tab-badge ${esc(st)}"><span class="tab-badge-dot"></span>${esc(badgeTexte)}</span></div>${corps}`;
+}).filter(Boolean).join("");
+elGroupes.innerHTML = blocs ? `<div class="groupes-stack">${blocs}</div>` : `<div class="panel-empty"><span>Aucune sonde ne correspond au filtre.</span></div>`;
 return;
 }
 const grpActif = groupes.find((g) => g.nom === ongletActif) || groupes[0];
@@ -487,11 +488,23 @@ elChartContainer.innerHTML = `<div class="chart-empty">Impossible de charger l'h
 }
 }
 }
+async function chargerIncidentsSonde7j(id) {
+const ul = document.getElementById("drawer-inc-7j");
+if (!ul) return;
+ul.innerHTML = `<li class="incident-empty">Chargement…</li>`;
+try {
+const r = await fetch(`/api/incidents?sonde_id=${encodeURIComponent(id)}&jours=7&limite=20`, { cache: "no-store" });
+const l = (await r.json()).incidents || [];
+if (!l.length) { ul.innerHTML = `<li class="incident-empty">Aucun incident sur les 7 derniers jours.</li>`; return; }
+ul.innerHTML = l.map((i) => `<li class="incident-item"><span class="dot dot-${esc(i.statut)}"></span><span class="incident-date">${esc(new Date(i.debut_unix * 1000).toLocaleString("fr-FR"))}</span><span class="incident-detail">${i.en_cours ? "En cours" : `${Math.max(1, Math.round((i.duree_sec || 0) / 60))}m`}${i.motif ? ` · ${esc(i.motif)}` : ""}${i.acquitte ? ` · ✓ Ack ${esc(i.ack_par)}` : ""}</span></li>`).join("");
+} catch (_) { ul.innerHTML = `<li class="incident-empty">Erreur chargement.</li>`; }
+}
 function ouvrirDetail(id) {
 sondeActiveID = id;
 elBackdrop.classList.remove("hidden");
 elBackdrop.setAttribute("aria-hidden", "false");
 rafraichirDetail(id, periodeActive, false);
+chargerIncidentsSonde7j(id);
 }
 function fermerDetail() {
 sondeActiveID = null;
@@ -590,3 +603,5 @@ first.focus();
 });
 })();
 const ib=document.getElementById("inc-box"),il=document.getElementById("inc-list");async function chargerInc(){if(!ib||!il||!ib.open)return;il.textContent="Chargement…";try{const r=await(await fetch("/api/incidents?limite=20")).json(),l=r.incidents||[],pa=!!r.peut_ack;il.textContent=l.length?"":"Aucun incident.";l.forEach(i=>{const d=document.createElement("div");d.className="hint-text";d.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0";const s=document.createElement("span");s.textContent=`${i.sonde_nom} (${i.groupe}) — ${i.statut}${i.en_cours?" (en cours)":` (${Math.round((i.duree_sec||0)/60)}m)`} · ${new Date(i.debut_unix*1000).toLocaleString("fr-FR")}${i.motif?` · ${i.motif}`:""}${i.acquitte?` · ✓ Ack ${i.ack_par}${i.ack_note?` (${i.ack_note})`:""}`:""}`;d.appendChild(s);if(pa){const b=document.createElement("button");b.type="button";b.className="btn-small";b.textContent=i.acquitte?"Retirer ack":"Ack";b.onclick=async()=>{if(i.acquitte){await fetch(`/api/incidents/${i.id}/ack`,{method:"DELETE"});}else{const n=prompt("Note d'acquittement (optionnel) :","");if(n===null)return;await fetch(`/api/incidents/${i.id}/ack`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({note:n})});}chargerInc();};d.appendChild(b);}il.appendChild(d);});}catch{il.textContent="Erreur chargement.";}}if(ib&&il)ib.addEventListener("toggle",chargerInc);
+
+["tous-q","tous-no-ok","tous-tri"].forEach((id)=>{const e=document.getElementById(id);if(e)e.addEventListener(id==="tous-q"?"input":"change",()=>{if(dernierEtat)renderEtat(dernierEtat);});});

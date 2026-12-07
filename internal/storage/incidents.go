@@ -150,3 +150,55 @@ func (s *Store) DesacquitterIncident(ctx context.Context, id int64) (bool, error
 	n, err := res.RowsAffected()
 	return n > 0, err
 }
+
+// ListerIncidentsSonde retourne les incidents d'une sonde sur les N derniers jours.
+func (s *Store) ListerIncidentsSonde(ctx context.Context, sondeID string, jours, limite int) ([]Incident, error) {
+	if s == nil || s.db == nil || sondeID == "" {
+		return []Incident{}, nil
+	}
+	if jours <= 0 {
+		jours = 7
+	}
+	if limite <= 0 {
+		limite = 50
+	}
+	if limite > 200 {
+		limite = 200
+	}
+	depuis := time.Now().AddDate(0, 0, -jours).Unix()
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, sonde_id, sonde_nom, groupe, statut, motif, debut_unix, fin_unix, ack_par, ack_unix, ack_note
+		FROM incidents
+		WHERE sonde_id = ? AND (debut_unix >= ? OR fin_unix = 0)
+		ORDER BY debut_unix DESC, id DESC
+		LIMIT ?`, sondeID, depuis, limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	nowUnix := time.Now().Unix()
+	res := make([]Incident, 0, 16)
+	for rows.Next() {
+		var inc Incident
+		if err := rows.Scan(
+			&inc.ID, &inc.SondeID, &inc.SondeNom, &inc.Groupe,
+			&inc.Statut, &inc.Motif, &inc.DebutUnix, &inc.FinUnix,
+			&inc.AckPar, &inc.AckUnix, &inc.AckNote,
+		); err != nil {
+			continue
+		}
+		inc.EnCours = inc.FinUnix == 0
+		inc.Acquitte = inc.AckUnix > 0
+		fin := inc.FinUnix
+		if inc.EnCours {
+			fin = nowUnix
+		}
+		if fin > inc.DebutUnix {
+			inc.DureeSec = fin - inc.DebutUnix
+		}
+		res = append(res, inc)
+	}
+	return res, rows.Err()
+}

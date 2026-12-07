@@ -319,6 +319,13 @@ groupes:
 		t.Fatalf("DELETE ack attendu 200, reçu %d", recDel.Code)
 	}
 
+	// 5b. GET /api/incidents?sonde_id=agent-test&jours=7 -> 200 avec l'incident
+	recSonde := httptest.NewRecorder()
+	h.ServeHTTP(recSonde, httptest.NewRequest(http.MethodGet, "/api/incidents?sonde_id=agent-test&jours=7&limite=10", nil))
+	if recSonde.Code != http.StatusOK || !strings.Contains(recSonde.Body.String(), `"sonde_id":"agent-test"`) {
+		t.Fatalf("GET /api/incidents?sonde_id=... inattendu: %d %s", recSonde.Code, recSonde.Body.String())
+	}
+
 	// 6. ID inexistant -> 404
 	rec404 := httptest.NewRecorder()
 	req404 := httptest.NewRequest(http.MethodPost, "/api/incidents/9999/ack", strings.NewReader(`{}`))

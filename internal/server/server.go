@@ -21,6 +21,7 @@ import (
 	"github.com/boris22100/loupe/internal/agent"
 	"github.com/boris22100/loupe/internal/config"
 	"github.com/boris22100/loupe/internal/engine"
+	"github.com/boris22100/loupe/internal/storage"
 	"github.com/boris22100/loupe/internal/probe"
 )
 
@@ -656,7 +657,20 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 				limite = n
 			}
 		}
-		liste, err := moteur.Store().ListerIncidents(r.Context(), limite)
+		sondeID := strings.TrimSpace(r.URL.Query().Get("sonde_id"))
+		var liste []storage.Incident
+		var err error
+		if sondeID != "" {
+			jours := 7
+			if rawJ := strings.TrimSpace(r.URL.Query().Get("jours")); rawJ != "" {
+				if j, errJ := strconv.Atoi(rawJ); errJ == nil && j > 0 && j <= 365 {
+					jours = j
+				}
+			}
+			liste, err = moteur.Store().ListerIncidentsSonde(r.Context(), sondeID, jours, limite)
+		} else {
+			liste, err = moteur.Store().ListerIncidents(r.Context(), limite)
+		}
 		if err != nil {
 			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "lecture incidents impossible"})
 			return
