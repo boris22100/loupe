@@ -52,6 +52,10 @@ func Executer(ctx context.Context, s config.Sonde) Resultat {
 		return checkPangolin(ctx, s)
 	case "agent":
 		return checkAgent(ctx, s)
+	case "smtp", "smtps":
+		return checkMail(ctx, s, strings.ToLower(s.Type))
+	case "imap", "imaps":
+		return checkMail(ctx, s, strings.ToLower(s.Type))
 	default:
 		return Resultat{
 			Statut: "erreur",
