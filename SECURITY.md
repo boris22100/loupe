@@ -27,3 +27,23 @@ Ne publie pas de faille de sécurité dans une Issue publique. Utilise l'onglet 
 Chaque requête `POST /api/agent/push` signée en HMAC-SHA256 inclut un horodatage Unix (`X-Agent-Timestamp`) vérifié dans une fenêtre anti-rejeu de **±5 minutes**. En cas de coupure réseau, le tampon local (`AGENT_BUFFER_MAX`) rejoue les rapports en recalculant une signature HMAC fraîche à l'envoi afin de préserver cette fenêtre.
 
 L'impact d'un rejeu dans la fenêtre reste limité : le push d'un agent est idempotent et le chiffrement TLS du reverse proxy protège les en-têtes et le corps contre l'interception passive. En complément, `/api/agent/push` applique une protection anti-brute-force par IP (`429 Too Many Requests` après 10 échecs d'authentification consécutifs).
+
+### Chaîne logicielle : SBOM SPDX & signature Cosign
+
+Chaque image publiée sur GHCR est accompagnée :
+- d'un **SBOM SPDX** généré par `syft` (`loupe-image.spdx.json`, attaché à la GitHub Release et attesté sur le registre),
+- d'une **signature Cosign keyless** (Sigstore / OIDC GitHub Actions) liée au digest OCI.
+
+```bash
+# Vérifier la signature de l'image GHCR
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/boris22100/loupe/.github/workflows/docker-publish\.yml@' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  ghcr.io/boris22100/loupe:latest
+
+# Vérifier l'attestation SBOM SPDX
+cosign verify-attestation --type spdxjson \
+  --certificate-identity-regexp '^https://github\.com/boris22100/loupe/.github/workflows/docker-publish\.yml@' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  ghcr.io/boris22100/loupe:latest
+```

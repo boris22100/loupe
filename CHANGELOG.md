@@ -3,6 +3,17 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.5] - 2026-12-07
+
+### Contrat & Documentation pré-1.0
+- **Gel du contrat externe (`COMPATIBILITY.md`)** : formalisation des garanties SemVer `1.x` (`loupe.yml`, `.env`, routes `/api/*`, protocole Agent Push HMAC-SHA256, archive `.tar.gz` de sauvegarde) et politique de dépréciation.
+- **Procédure de restauration & Périmètre 1.0 (`README.md`)** : guide complet de restauration à froid (`loupe.yml`, `loupe.db`, purge `-wal`/`-shm`, `chown 1000:1000`, contrôle `schema_version`) et clarification des choix assumés de la `1.0`.
+- **Suivi d'audit manuel d'accessibilité (`ACCESSIBILITY.md`)** : parcours clavier, lecteur d'écran et `prefers-reduced-motion` sur `/`, `/statut` et `/admin`.
+
+### Sécurité & Qualité
+- **Fuzzing Go natif (`func Fuzz*`)** : 4 cibles validées sur 91,4 M d'exécutions (0 crash) couvrant `config` YAML, `probe` blueprint Pangolin, `agent` JSON (32 Ko max) + HMAC et `storage` parseur de dates SQLite, avec 40 seeds de non-régression en `testdata/fuzz/`.
+- **Supply-chain CI (`Syft` + `Cosign`)** : génération d'un SBOM SPDX (`loupe-image.spdx.json`) attaché aux GitHub Releases, signature keyless OIDC et attestation Cosign sur le digest GHCR ; commandes de vérification ajoutées dans `SECURITY.md`.
+
 ## [0.9.4] - 2026-12-07
 
 ### Sécurité & Contrat pré-1.0
