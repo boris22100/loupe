@@ -546,54 +546,47 @@ fetch("/api/etat", { cache: "no-store" })
 .catch(() => {});
 connecterSSE();
 })();
-
-// Accessibilité WCAG 2.1 AA : focus trap tiroir + restitution focus + graphe clavier
 (function loupeA11yDrawerInit() {
-  const drawer = document.getElementById("detail-drawer");
-  if (!drawer) return;
-  let prevFocus = null;
-  let wasOpen = false;
-  const sel = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-  const isOpen = () =>
-    drawer.classList.contains("open") ||
-    drawer.classList.contains("ouvert") ||
-    drawer.getAttribute("aria-hidden") === "false";
-
-  const syncA11y = () => {
-    const open = isOpen();
-    if (open && !wasOpen) {
-      prevFocus = document.activeElement;
-      const first = drawer.querySelector(sel);
-      if (first) setTimeout(() => first.focus(), 20);
-    } else if (!open && wasOpen) {
-      if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
-      prevFocus = null;
-    }
-    wasOpen = open;
-    const svg = drawer.querySelector("svg");
-    if (svg && !svg.hasAttribute("tabindex")) {
-      svg.setAttribute("tabindex", "0");
-      svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", "Graphique d'historique de latence (utilisez le tableau des indicateurs ci-dessus pour les valeurs exactes)");
-    }
-  };
-
-  new MutationObserver(syncA11y).observe(drawer, { attributes: true, childList: true, subtree: true });
-
-  drawer.addEventListener("keydown", (e) => {
-    if (e.key !== "Tab" || !isOpen()) return;
-    const items = Array.from(drawer.querySelectorAll(sel)).filter((el) => el.offsetParent !== null);
-    if (!items.length) return;
-    const first = items[0], last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  });
+const drawer = document.getElementById("detail-drawer");
+if (!drawer) return;
+let prevFocus = null;
+let wasOpen = false;
+const sel = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const isOpen = () =>
+drawer.classList.contains("open") ||
+drawer.classList.contains("ouvert") ||
+drawer.getAttribute("aria-hidden") === "false";
+const syncA11y = () => {
+const open = isOpen();
+if (open && !wasOpen) {
+prevFocus = document.activeElement;
+const first = drawer.querySelector(sel);
+if (first) setTimeout(() => first.focus(), 20);
+} else if (!open && wasOpen) {
+if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
+prevFocus = null;
+}
+wasOpen = open;
+const svg = drawer.querySelector("svg");
+if (svg && !svg.hasAttribute("tabindex")) {
+svg.setAttribute("tabindex", "0");
+svg.setAttribute("role", "img");
+svg.setAttribute("aria-label", "Graphique d'historique de latence (utilisez le tableau des indicateurs ci-dessus pour les valeurs exactes)");
+}
+};
+new MutationObserver(syncA11y).observe(drawer, { attributes: true, childList: true, subtree: true });
+drawer.addEventListener("keydown", (e) => {
+if (e.key !== "Tab" || !isOpen()) return;
+const items = Array.from(drawer.querySelectorAll(sel)).filter((el) => el.offsetParent !== null);
+if (!items.length) return;
+const first = items[0], last = items[items.length - 1];
+if (e.shiftKey && document.activeElement === first) {
+e.preventDefault();
+last.focus();
+} else if (!e.shiftKey && document.activeElement === last) {
+e.preventDefault();
+first.focus();
+}
+});
 })();
-
-const ib=document.getElementById("inc-box"),il=document.getElementById("inc-list");if(ib&&il)ib.addEventListener("toggle",async()=>{if(!ib.open)return;il.textContent="Chargement…";try{const l=(await(await fetch("/api/incidents?limite=20")).json()).incidents||[];il.textContent=l.length?"":"Aucun incident.";l.forEach(i=>{const d=document.createElement("div");d.className="hint-text";d.textContent=`${i.sonde_nom} (${i.groupe}) — ${i.statut}${i.en_cours?" (en cours)":` (${Math.round((i.duree_sec||0)/60)}m)`} · ${new Date(i.debut_unix*1000).toLocaleString("fr-FR")}${i.motif?` · ${i.motif}`:""}`;il.appendChild(d);});}catch{il.textContent="Erreur chargement.";}});
+const ib=document.getElementById("inc-box"),il=document.getElementById("inc-list");async function chargerInc(){if(!ib||!il||!ib.open)return;il.textContent="Chargement…";try{const r=await(await fetch("/api/incidents?limite=20")).json(),l=r.incidents||[],pa=!!r.peut_ack;il.textContent=l.length?"":"Aucun incident.";l.forEach(i=>{const d=document.createElement("div");d.className="hint-text";d.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0";const s=document.createElement("span");s.textContent=`${i.sonde_nom} (${i.groupe}) — ${i.statut}${i.en_cours?" (en cours)":` (${Math.round((i.duree_sec||0)/60)}m)`} · ${new Date(i.debut_unix*1000).toLocaleString("fr-FR")}${i.motif?` · ${i.motif}`:""}${i.acquitte?` · ✓ Ack ${i.ack_par}${i.ack_note?` (${i.ack_note})`:""}`:""}`;d.appendChild(s);if(pa){const b=document.createElement("button");b.type="button";b.className="btn-small";b.textContent=i.acquitte?"Retirer ack":"Ack";b.onclick=async()=>{if(i.acquitte){await fetch(`/api/incidents/${i.id}/ack`,{method:"DELETE"});}else{const n=prompt("Note d'acquittement (optionnel) :","");if(n===null)return;await fetch(`/api/incidents/${i.id}/ack`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({note:n})});}chargerInc();};d.appendChild(b);}il.appendChild(d);});}catch{il.textContent="Erreur chargement.";}}if(ib&&il)ib.addEventListener("toggle",chargerInc);

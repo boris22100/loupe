@@ -1,59 +1,57 @@
 <!DOCTYPE html>
 <html lang="fr" data-theme="bowiz">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Statut des services — Loupe</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="theme-color" content="#0d2f43">
-  <link rel="stylesheet" href="/style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Statut des services — Loupe</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#0d2f43">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
-  <div class="app statut-app">
-    <header class="topbar">
-      <div class="brand">
-        <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="2"/><path d="M41.5 15 H49" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="51.5" cy="15" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><path d="M46 22 H53" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="55.5" cy="22" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><path d="M14.5 39 H10" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="7.5" cy="39" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><line x1="40.5" y1="39.5" x2="53.5" y2="52.5" stroke="var(--accent)" stroke-width="5.4" stroke-linecap="round"/><line x1="43.5" y1="42.5" x2="51" y2="50" stroke="var(--surface-alt)" stroke-width="1.5" stroke-linecap="round"/><circle cx="28" cy="27" r="17" fill="var(--bg)" stroke="var(--accent)" stroke-width="3.6"/><path d="M18 19 A13 13 0 0 1 28 14" fill="none" stroke="var(--text)" stroke-opacity="0.28" stroke-width="1.8" stroke-linecap="round"/><path d="M20 28 H23.5 L26.5 19.5 L30.5 34.5 L33.5 26 H36.5" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="28" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/><circle cx="38.5" cy="26" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/></svg>
-        <div class="brand-text">
-          <div class="brand-title">
-            <h1 id="pub-titre">Statut des services</h1>
-            <span class="brand-badge">BoWiz</span>
-          </div>
-          <p id="pub-sous-titre" class="subtitle">Disponibilité en temps réel</p>
-        </div>
-      </div>
-      <div class="summary">
-        <div id="pub-theme-wrap" class="topbar-actions">
-          <div class="theme-switch" role="group" aria-label="Choix du thème">
-            <button type="button" class="theme-btn" data-set-theme="bowiz">BoWiz</button>
-            <button type="button" class="theme-btn" data-set-theme="sombre">Sombre</button>
-            <button type="button" class="theme-btn" data-set-theme="clair">Clair</button>
-          </div>
-        </div>
-        <div id="pub-meta" class="meta-line">
-          <span id="pub-sse" class="sse-badge">Connexion…</span>
-          <span id="pub-maj">—</span>
-        </div>
-      </div>
-    </header>
-
-    <main id="main-content" tabindex="-1">
-      <section id="pub-hero" class="status-hero status-vide" aria-live="polite">
-        <span id="pub-hero-dot" class="dot dot-vide" aria-hidden="true"></span>
-        <div>
-          <strong id="pub-hero-title">Chargement de l'état des services…</strong>
-          <p id="pub-hero-sub" class="status-hero-sub"></p>
-        </div>
-      </section>
-      <div id="pub-maint" class="maint-banner hidden" role="status" aria-live="polite"></div>
-      <section id="pub-groupes" class="pub-groupes" aria-label="Liste des services"></section>
-    </main>
-
-    <footer class="footer">
-      <span>Propulsé par Loupe v{{VERSION}}</span>
-      <span id="pub-counts">—</span>
-    </footer>
-  </div>
-  <script src="/statut.js"></script>
+<a class="skip-link" href="#main-content">Aller au contenu principal</a>
+<div class="app statut-app">
+<header class="topbar">
+<div class="brand">
+<svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="2"/><path d="M41.5 15 H49" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="51.5" cy="15" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><path d="M46 22 H53" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="55.5" cy="22" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><path d="M14.5 39 H10" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/><circle cx="7.5" cy="39" r="2.2" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/><line x1="40.5" y1="39.5" x2="53.5" y2="52.5" stroke="var(--accent)" stroke-width="5.4" stroke-linecap="round"/><line x1="43.5" y1="42.5" x2="51" y2="50" stroke="var(--surface-alt)" stroke-width="1.5" stroke-linecap="round"/><circle cx="28" cy="27" r="17" fill="var(--bg)" stroke="var(--accent)" stroke-width="3.6"/><path d="M18 19 A13 13 0 0 1 28 14" fill="none" stroke="var(--text)" stroke-opacity="0.28" stroke-width="1.8" stroke-linecap="round"/><path d="M20 28 H23.5 L26.5 19.5 L30.5 34.5 L33.5 26 H36.5" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="28" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/><circle cx="38.5" cy="26" r="2.1" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.8"/></svg>
+<div class="brand-text">
+<div class="brand-title">
+<h1 id="pub-titre">Statut des services</h1>
+<span class="brand-badge">BoWiz</span>
+</div>
+<p id="pub-sous-titre" class="subtitle">Disponibilité en temps réel</p>
+</div>
+</div>
+<div class="summary">
+<div id="pub-theme-wrap" class="topbar-actions">
+<div class="theme-switch" role="group" aria-label="Choix du thème">
+<button type="button" class="theme-btn" data-set-theme="bowiz">BoWiz</button>
+<button type="button" class="theme-btn" data-set-theme="sombre">Sombre</button>
+<button type="button" class="theme-btn" data-set-theme="clair">Clair</button>
+</div>
+</div>
+<div id="pub-meta" class="meta-line">
+<span id="pub-sse" class="sse-badge">Connexion…</span>
+<span id="pub-maj">—</span>
+</div>
+</div>
+</header>
+<main id="main-content" tabindex="-1">
+<section id="pub-hero" class="status-hero status-vide" aria-live="polite">
+<span id="pub-hero-dot" class="dot dot-vide" aria-hidden="true"></span>
+<div>
+<strong id="pub-hero-title">Chargement de l'état des services…</strong>
+<p id="pub-hero-sub" class="status-hero-sub"></p>
+</div>
+</section>
+<div id="pub-maint" class="maint-banner hidden" role="status" aria-live="polite"></div>
+<section id="pub-groupes" class="pub-groupes" aria-label="Liste des services"></section>
+</main>
+<footer class="footer">
+<span>Propulsé par Loupe v{{VERSION}}</span>
+<span id="pub-counts">—</span>
+</footer>
+</div>
+<script src="/statut.js"></script>
 </body>
 </html>

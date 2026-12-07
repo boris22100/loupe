@@ -396,45 +396,41 @@ populateGroupSelect(elPgGroup, elPgNewGroupWrap, true);
 }
 let agentsMeta = { version_serveur: "", agents: {} };
 async function chargerAgentsMeta() {
-  try {
-    const resp = await fetch("/api/admin/agents", { cache: "no-store" });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    agentsMeta = {
-      version_serveur: data && data.version_serveur ? String(data.version_serveur) : "",
-      agents: data && data.agents ? data.agents : {},
-    };
-    if (typeof renderGroups === "function") {
-      renderGroups();
-    }
-  } catch (_) {}
+try {
+const resp = await fetch("/api/admin/agents", { cache: "no-store" });
+if (!resp.ok) return;
+const data = await resp.json();
+agentsMeta = {
+version_serveur: data && data.version_serveur ? String(data.version_serveur) : "",
+agents: data && data.agents ? data.agents : {},
+};
+if (typeof renderGroups === "function") {
+renderGroups();
 }
-
+} catch (_) {}
+}
 function resoudreAgentId(s) {
-  if (!s || typeof s !== "object") return "";
-  if (s.agent_id) return String(s.agent_id).trim();
-  if (s.cible && String(s.cible).startsWith("agent:")) return String(s.cible).slice(6).trim();
-  return String(s.id || "").trim();
+if (!s || typeof s !== "object") return "";
+if (s.agent_id) return String(s.agent_id).trim();
+if (s.cible && String(s.cible).startsWith("agent:")) return String(s.cible).slice(6).trim();
+return String(s.id || "").trim();
 }
-
 function badgeVersionAgent(s) {
-  if (!s || s.type !== "agent") return "";
-  try {
-    const id = resoudreAgentId(s);
-    const raw = (agentsMeta && agentsMeta.agents) || {};
-    const list = Array.isArray(raw) ? raw : Object.values(raw);
-    const e = (!Array.isArray(raw) && id && raw[id]) || list.find((x) => x && ((x.Rapport && x.Rapport.agent_id === id) || x.agent_id === id));
-    const ver = String((e && ((e.Rapport && e.Rapport.version) || e.version)) || "").trim();
-    if (!ver) return ' <span class="hint-text">(sans version)</span>';
-    const srv = String((agentsMeta && agentsMeta.version_serveur) || "").trim();
-    const warn = srv && ver !== srv;
-    return ` <span class="${warn ? "type-tag warn" : "type-tag"}">v${esc(ver)}${warn ? ` · maj (${esc(srv)})` : ""}</span>`;
-  } catch (_) { return ""; }
+if (!s || s.type !== "agent") return "";
+try {
+const id = resoudreAgentId(s);
+const raw = (agentsMeta && agentsMeta.agents) || {};
+const list = Array.isArray(raw) ? raw : Object.values(raw);
+const e = (!Array.isArray(raw) && id && raw[id]) || list.find((x) => x && ((x.Rapport && x.Rapport.agent_id === id) || x.agent_id === id));
+const ver = String((e && ((e.Rapport && e.Rapport.version) || e.version)) || "").trim();
+if (!ver) return ' <span class="hint-text">(sans version)</span>';
+const srv = String((agentsMeta && agentsMeta.version_serveur) || "").trim();
+const warn = srv && ver !== srv;
+return ` <span class="${warn ? "type-tag warn" : "type-tag"}">v${esc(ver)}${warn ? ` · maj (${esc(srv)})` : ""}</span>`;
+} catch (_) { return ""; }
 }
-
 function renderGroups() {
-  try {
-
+try {
 renderGroupSelects();
 const groupes = cfg.groupes || [];
 if (groupes.length === 0) {
@@ -486,9 +482,9 @@ return `
 `;
 })
 .join("");
-  } catch (e) {
-    if (typeof elAdminGroups !== "undefined" && elAdminGroups) elAdminGroups.innerHTML = `<div class="test-result erreur">${esc(e.message || e)}</div>`;
-  }
+} catch (e) {
+if (typeof elAdminGroups !== "undefined" && elAdminGroups) elAdminGroups.innerHTML = `<div class="test-result erreur">${esc(e.message || e)}</div>`;
+}
 }
 function ressourcesVisiblesPg() {
 if (!pgData) return [];
@@ -890,7 +886,6 @@ renderProbeFields(elPType.value, {});
 elBtnModalSaveDeploy.classList.toggle("hidden", elPType.value !== "agent");
 elModalTestResult.className = "test-result hidden";
 });
-
 function slugAgent(s) {
 return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
@@ -927,7 +922,6 @@ setDirty(true);
 const ok = await sauvegarderConfig();
 if (ok) ouvrirModalAgent(sonde);
 });
-
 elBtnModalTest.addEventListener("click", async () => {
 if (!elProbeForm.reportValidity()) return;
 const sonde = construireSondeDepuisForm();
@@ -1477,12 +1471,12 @@ cfg.maintenance = cfg.maintenance || { active: false, fenetres: [] };
 cfg.maintenance.fenetres = cfg.maintenance.fenetres || [];
 cfg.statut_public = cfg.statut_public || { actif: true };
 try {
-  renderGeneral();
-  renderGroups();
-  majApercuBulk();
-  setDirty(false);
+renderGeneral();
+renderGroups();
+majApercuBulk();
+setDirty(false);
 } finally {
-  setFeedback("");
+setFeedback("");
 }
 }
 elBtnReload.addEventListener("click", chargerConfig);

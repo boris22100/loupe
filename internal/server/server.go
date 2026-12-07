@@ -661,7 +661,76 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "lecture incidents impossible"})
 			return
 		}
-		ecrireJSON(w, http.StatusOK, map[string]any{"incidents": liste})
+		_, estAdmin := auth.UtilisateurSession(r)
+		ecrireJSON(w, http.StatusOK, map[string]any{
+			"incidents": liste,
+			"peut_ack":  auth.EstActif() && estAdmin,
+		})
+	})
+
+	mux.HandleFunc("/api/incidents/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		utilisateur, ok := auth.UtilisateurSession(r)
+		if !auth.EstActif() || !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification administrateur requise."})
+			return
+		}
+
+		chemin := strings.TrimPrefix(r.URL.Path, "/api/incidents/")
+		parties := strings.Split(strings.Trim(chemin, "/"), "/")
+		if len(parties) != 2 || parties[1] != "ack" {
+			http.NotFound(w, r)
+			return
+		}
+		id, err := strconv.ParseInt(parties[0], 10, 64)
+		if err != nil || id <= 0 {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "identifiant d'incident invalide"})
+			return
+		}
+
+		if r.Method == http.MethodDelete {
+			trouve, err := moteur.Store().DesacquitterIncident(r.Context(), id)
+			if err != nil {
+				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "désacquittement impossible"})
+				return
+			}
+			if !trouve {
+				ecrireJSON(w, http.StatusNotFound, map[string]string{"erreur": "incident introuvable"})
+				return
+			}
+			ecrireJSON(w, http.StatusOK, map[string]any{"acquitte": false})
+			return
+		}
+
+		var req struct {
+			Note string `json:"note"`
+		}
+		if r.Body != nil {
+			_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req)
+		}
+		note := strings.TrimSpace(req.Note)
+		if len(note) > 240 {
+			note = note[:240]
+		}
+		now := time.Now()
+		trouve, err := moteur.Store().AcquitterIncident(r.Context(), id, utilisateur, note, now)
+		if err != nil {
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "acquittement impossible"})
+			return
+		}
+		if !trouve {
+			ecrireJSON(w, http.StatusNotFound, map[string]string{"erreur": "incident introuvable"})
+			return
+		}
+		ecrireJSON(w, http.StatusOK, map[string]any{
+			"acquitte": true,
+			"ack_par":  utilisateur,
+			"ack_unix": now.Unix(),
+			"ack_note": note,
+		})
 	})
 
 	mux.HandleFunc("/api/admin/backup", func(w http.ResponseWriter, r *http.Request) {
