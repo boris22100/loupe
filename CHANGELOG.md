@@ -3,6 +3,12 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [0.9.3] - 2026-12-07
+
+### Ajouté
+- **Interface `/admin` complète pour `v0.9.2`** : sélection des sondes `smtp`, `smtps`, `imap`, `imaps` avec option `STARTTLS`, et variables `AGENT_PROCESSUS` / `AGENT_BUFFER_MAX` pré-commentées dans les snippets Docker Compose et `systemd`.
+- **Documentation & tests pré-1.0** : mise à jour de `README.md` et `.env.example` (sondes mail, résilience agent, acquittement, sauvegardes, migrations SQLite) et renforcement des tests sur `internal/probe` et `internal/config`.
+
 ## [0.9.2] - 2026-12-07
 
 ### Ajouté
