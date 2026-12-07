@@ -98,12 +98,13 @@ Toute variable `${MA_VARIABLE}` dans `config/loupe.yml` (ex. `${LOUPE_WEBHOOK_UR
 | `tcp` | `cible` (`hote:port`) | Vérifie l'ouverture de la socket TCP. |
 | `ping` | `cible` (IP ou hôte) | ICMP non privilégié (`udp4`), sans `root` ni `CAP_NET_RAW`. |
 | `tls` | `cible` (`hote:port`), `nom_serveur` (SNI), `jours_alerte` (`14`), `jours_critique` (`3`) | Contrôle la validité du certificat sur tout port TLS (443, 465, 853, 993…). |
+| `smtp`, `smtps`, `imap`, `imaps` | `cible` (`hote:port`), `starttls` (`bool`) | Vérifie la bannière (`220` / `* OK`), négocie `STARTTLS` (auto sur port `587`) et contrôle l'expiration du certificat TLS. |
 | `dns` | `serveur` (IP ou `IP:port`), `domaine` | Résolution DNS directe contre le résolveur ciblé. |
 | `adguard` | `url`, `utilisateur`, `mot_de_passe` | Interroge `/control/stats` (requêtes, latence moyenne, % bloqués). |
 | `docker` | `socket`, `ignorer` (liste de noms) | Compte les conteneurs `running` vs total (dégradé si écart). |
 | `docker_conteneur` | `conteneur`, `socket` | État, `HEALTHCHECK`, uptime réel et nombre de redémarrages d'un conteneur précis. |
 | `systeme` | `seuil_cpu` (`90`), `seuil_ram` (`90`), `seuil_disque` (`85`), `chemin_disque`, `chemin_proc` | Dégradé au-dessus des seuils, erreur à ≥ 95 % disque. |
-| `agent` | `agent_id`, `agent_secret`, `delai_expiration` (`90` s), seuils CPU/RAM/Disque/Temp | Reçoit en Push HTTPS (`POST /api/agent/push`, signé HMAC-SHA256) les métriques système, températures et Docker d'un nœud distant. |
+| `agent` | `agent_id`, `agent_secret`, `delai_expiration` (`90` s), seuils CPU/RAM/Disque/Temp | Reçoit en Push HTTPS (`POST /api/agent/push`, signé HMAC-SHA256) les métriques système, températures, Docker et processus (`/proc/<pid>/comm`) d'un nœud distant. |
 | `temperature` | `seuil_cpu` (`80`), `seuil_nvme` (`65`), `chemin_sys` | Lit `/sys/class/hwmon` (`coretemp`, `k10temp`, `nvme`…). Erreur à `+10 °C` au-dessus du seuil. |
 
 ---
@@ -148,6 +149,7 @@ Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même bina
 1. Dans `/admin`, ajoute une sonde **Agent distant (Push)**, génère son `AGENT_SECRET` et clique sur **Enregistrer et appliquer**.
 2. Clique sur **Déployer** pour copier le bloc **Docker Compose**, **Service `systemd`** (`amd64` / `arm64`) ou **Docker Run** pré-rempli.
 3. Si Loupe est protégé par le SSO Pangolin, ajoute une règle `allow` sur `/api/agent/push` (chaque agent signe ses requêtes en **HMAC-SHA256** avec fenêtre anti-rejeu ±5 min ; le mode `Bearer` reste toléré pour les agents `0.7.x`).
+4. **Résilience & processus :** en cas de coupure réseau, l'agent tamponne les rapports en FIFO (`AGENT_BUFFER_MAX`, défaut `60`) et les rejoue avec une signature HMAC fraîche à la reconnexion. Définis `AGENT_PROCESSUS=stalwart-mail,nginx` pour alerter en erreur si un processus Linux attendu disparaît.
 
 ### Mise à jour des agents
 
@@ -164,6 +166,15 @@ Loupe embarque un mode agent (`--agent` ou `LOUPE_MODE=agent`) sur le même bina
 * **Page publique (`/statut`) :** lecture seule, sans lien vers `/admin`, filtrant automatiquement les cibles internes (`cible_interne`, IP privées, sondes système/température/Docker).
 * **Domaine dédié (`LOUPE_STATUT_HOST`) :** pointe `statut.example.org` vers `loupe:8080` (sans SSO) ; Loupe sert la page publique sur `/` et bloque `/admin` ainsi que les API internes en `404`.
 * **Fenêtres de maintenance :** activables en un clic dans `/admin` ou planifiées (`maintenance.fenetres`). Les relevés continuent, les alertes sont mises en silence.
+
+---
+
+## Exploitation, Incidents & Sauvegarde
+
+- **Vue *Tous* filtrable & tiroir 7 jours :** recherche instantanée par nom/détail/groupe, case **Masquer les OK**, tri **Anomalies en tête** et historique des incidents sur 7 jours dans le tiroir détaillé de chaque sonde (`GET /api/incidents?sonde_id=...&jours=7`).
+- **Acquittement d'incidents :** les administrateurs connectés peuvent acquitter/désacquitter un incident avec une note optionnelle directement depuis le journal (`POST` / `DELETE /api/incidents/{id}/ack`).
+- **Migrations SQLite atomiques (`schema_version`) :** montée de version automatique et sans perte au démarrage, avec refus explicite de démarrage en cas de downgrade vers un binaire plus ancien.
+- **Sauvegarde à chaud :** `GET /api/admin/backup` (authentifié admin) génère une archive `.tar.gz` contenant la configuration YAML et un snapshot cohérent de la base SQLite.
 
 ---
 

@@ -166,6 +166,10 @@ case "http": return s.url || "—";
 case "tcp":
 case "ping":
 case "tls": return s.cible || "—";
+case "smtp":
+case "smtps":
+case "imap":
+case "imaps": return `${s.cible || "—"}${s.starttls ? " (STARTTLS)" : ""}`;
 case "dns": return `${s.domaine || "—"} @ ${s.serveur || "—"}`;
 case "adguard": return s.url || "—";
 case "docker": return s.socket || "/var/run/docker.sock";
@@ -721,6 +725,14 @@ break;
 case "tcp":
 html = `<label class="field"><span>Hôte et port (hôte:port)</span><input name="cible" type="text" required value="${esc(val("cible"))}" placeholder="host.docker.internal:22"></label>`;
 break;
+case "smtp":
+case "imap":
+html = `<label class="field"><span>Hôte et port (hôte:port)</span><input name="cible" type="text" required value="${esc(val("cible"))}" placeholder="mail.example.org:587"></label><label class="check-field"><input name="starttls" type="checkbox" ${s.starttls ? "checked" : ""}> Négocier STARTTLS</label>`;
+break;
+case "smtps":
+case "imaps":
+html = `<label class="field"><span>Hôte et port (hôte:port)</span><input name="cible" type="text" required value="${esc(val("cible"))}" placeholder="mail.example.org:993"></label>`;
+break;
 case "tls":
 html = `
 <div class="form-grid-2">
@@ -819,7 +831,14 @@ sonde.verifier_tls = elProbeForm.querySelector('input[name="verifier_tls"]')?.ch
 break;
 case "ping":
 case "tcp":
+case "smtps":
+case "imaps":
 sonde.cible = getStr("cible");
+break;
+case "smtp":
+case "imap":
+sonde.cible = getStr("cible");
+sonde.starttls = elProbeForm.querySelector('input[name="starttls"]')?.checked || false;
 break;
 case "tls":
 sonde.cible = getStr("cible");
@@ -987,6 +1006,8 @@ s6 + `- LOUPE_ENDPOINT=${ep}`,
 s6 + `- AGENT_ID=${id}`,
 s6 + `- AGENT_SECRET=${sec}`,
 s6 + `- AGENT_INTERVAL=${itv}`,
+s6 + "# - AGENT_PROCESSUS=stalwart-mail,nginx",
+s6 + "# - AGENT_BUFFER_MAX=60",
 ];
 if (withDocker) {
 lines.push(s4 + "group_add:", s6 + '- "999"');
@@ -1023,6 +1044,8 @@ elAgSnippet.textContent = [
 `AGENT_ID=${id}`,
 `AGENT_SECRET=${sec}`,
 `AGENT_INTERVAL=${itv}`,
+"# AGENT_PROCESSUS=stalwart-mail,nginx",
+"# AGENT_BUFFER_MAX=60",
 "ENV",
 "chmod 600 /etc/loupe-agent.env && chown loupe-agent:loupe-agent /etc/loupe-agent.env",
 "cat <<'UNIT' > /etc/systemd/system/loupe-agent.service",
