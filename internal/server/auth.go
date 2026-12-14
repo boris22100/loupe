@@ -1,11 +1,11 @@
 package server
 
 import (
+	"log"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"net"
 	"net/http"
 	"os"
 	"strings"
