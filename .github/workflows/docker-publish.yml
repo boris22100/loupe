@@ -21,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le dépôt
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@v4
 
       - name: Configurer Go
-        uses: actions/setup-go@4a360112155fb84565604017f2e7f4720f9e6113 # v5.2.0
+        uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le dépôt
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@v4
 
       - name: Compiler l'image locale pour analyse
         run: docker build -t loupe-scan:ci .
@@ -78,16 +78,16 @@ jobs:
       id-token: write
     steps:
       - name: Récupérer le dépôt
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@v4
 
       - name: Configurer QEMU
-        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c50d203c02315d # v3.3.0
+        uses: docker/setup-qemu-action@v3
 
       - name: Configurer Docker Buildx
-        uses: docker/setup-buildx-action@392be1d0e82c776f7f8e920322b86d96855712c2 # v3.8.0
+        uses: docker/setup-buildx-action@v3
 
-      - name: Connexion au registre
-        uses: docker/login-action@74a5d142397b4f9d61aa5df31efd2503280b3bc2 # v3.4.0
+      - name: Connexion à GHCR
+        uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -95,7 +95,7 @@ jobs:
 
       - name: Générer les tags et labels OCI
         id: meta
-        uses: docker/metadata-action@902fa8ec7d63d2634e5c8e882972711b027639a2 # v5.6.0
+        uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           flavor: |
@@ -107,7 +107,7 @@ jobs:
 
       - name: Compiler et publier l'image multi-architecture
         id: build
-        uses: docker/build-push-action@14487ce63dd7f3b5590e373712e1d26e22f0a0b5 # v6.13.0
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -118,7 +118,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Installer Syft
-        uses: anchore/sbom-action/download-syft@06247228c884434848e04b77b59e674aa2f2be26 # v0.18.0
+        uses: anchore/sbom-action/download-syft@v0
 
       - name: Générer le SBOM SPDX de l'image publiée
         run: |
@@ -126,7 +126,7 @@ jobs:
           syft "${IMAGE_REF}" -o spdx-json=loupe-image.spdx.json
 
       - name: Installer Cosign
-        uses: sigstore/cosign-installer@8425e366062467871667c61964522f262a1d99d3 # v3.7.0
+        uses: sigstore/cosign-installer@v3
 
       - name: Signer et attester l'image (Cosign keyless OIDC)
         env:
@@ -136,7 +136,7 @@ jobs:
           cosign attest --yes --predicate loupe-image.spdx.json --type spdxjson "${IMAGE_REF}"
 
       - name: Transmettre le SBOM pour la Release
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@v4
         with:
           name: loupe-sbom
           path: loupe-image.spdx.json
@@ -151,15 +151,15 @@ jobs:
       contents: write
     steps:
       - name: Récupérer le dépôt
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@v4
 
       - name: Configurer Go
-        uses: actions/setup-go@4a360112155fb84565604017f2e7f4720f9e6113 # v5.2.0
+        uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
       - name: Récupérer le SBOM de l'image
-        uses: actions/download-artifact@7bb9c47f1f04740d42480b9a9b34db346a901e2b # v4.1.0
+        uses: actions/download-artifact@v4
         with:
           name: loupe-sbom
           path: dist
@@ -171,7 +171,7 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/loupe-linux-arm64 ./cmd/loupe
           (cd dist && sha256sum loupe-linux-* loupe-image.spdx.json > checksums.txt)
 
-      - name: Publier la Release
+      - name: Publier la GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
