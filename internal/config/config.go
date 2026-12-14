@@ -399,10 +399,26 @@ func ValiderEtSauvegarderYAML(chemin string, brut []byte) (*Config, error) {
 	return Charger(chemin)
 }
 
+var variablesExtensionAutorisees = map[string]struct{}{
+	"LOUPE_WEBHOOK_URL": {},
+	"ADGUARD_USER":      {},
+	"ADGUARD_PASS":      {},
+	"AGENT_ID":          {},
+	"AGENT_SECRET":      {},
+	"AGENT_HOSTNAME":    {},
+}
+
+func getenvAutorisee(cle string) string {
+	if _, ok := variablesExtensionAutorisees[strings.TrimSpace(cle)]; !ok {
+		return ""
+	}
+	return os.Getenv(strings.TrimSpace(cle))
+}
+
 func etendreEnvSecurise(s string) string {
 	const marqueur = "\x00LOUPE_DOLLAR\x00"
 	protege := strings.ReplaceAll(s, "$$", marqueur)
-	etendu := os.Expand(protege, os.Getenv)
+	etendu := os.Expand(protege, getenvAutorisee)
 	return strings.ReplaceAll(etendu, marqueur, "$")
 }
 

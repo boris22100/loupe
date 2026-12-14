@@ -43,15 +43,40 @@ func NouvelAuthDepuisEnv() *GestionnaireAuth {
 	return NouvelAuthDepuisEnvAvecStore(nil)
 }
 
+var motsDePasseInterdits = map[string]struct{}{
+	"admin":                     {},
+	"password":                  {},
+	"changeme":                  {},
+	"changer-ce-mot-de-passe":   {},
+	"changer-ce-mot-de-passe-long": {},
+	"votre-mot-de-passe":        {},
+}
+
+func validerMotDePasseAdmin(pass string) (string, bool) {
+	p := strings.TrimSpace(pass)
+	if p == "" {
+		return "", false
+	}
+	if len(p) < 12 {
+		log.Printf("AVERTISSEMENT : LOUPE_ADMIN_PASS trop court (< 12 caractères) — /admin désactivé")
+		return "", false
+	}
+	if _, interdit := motsDePasseInterdits[strings.ToLower(p)]; interdit {
+		log.Printf("AVERTISSEMENT : LOUPE_ADMIN_PASS utilise une valeur d'exemple interdite — /admin désactivé")
+		return "", false
+	}
+	return p, true
+}
+
 func NouvelAuthDepuisEnvAvecStore(store *storage.Store) *GestionnaireAuth {
 	user := strings.TrimSpace(os.Getenv("LOUPE_ADMIN_USER"))
 	if user == "" {
 		user = "admin"
 	}
-	pass := os.Getenv("LOUPE_ADMIN_PASS")
+	pass, actif := validerMotDePasseAdmin(os.Getenv("LOUPE_ADMIN_PASS"))
 
 	g := &GestionnaireAuth{
-		actif:      strings.TrimSpace(pass) != "",
+		actif:      actif,
 		userHash:   sha256.Sum256([]byte(user)),
 		passHash:   sha256.Sum256([]byte(pass)),
 		userNom:    user,
@@ -81,10 +106,12 @@ func (a *GestionnaireAuth) purgerExpireesLocked(now time.Time) {
 		}
 	}
 	if len(a.tentatives) > maxEntreesAuth {
-		for ip := range a.tentatives {
-			delete(a.tentatives, ip)
-			if len(a.tentatives) <= maxEntreesAuth/2 {
-				break
+		for ip, t := range a.tentatives {
+			if t.bloqueJusq.IsZero() || !now.Before(t.bloqueJusq) {
+				delete(a.tentatives, ip)
+				if len(a.tentatives) <= maxEntreesAuth/2 {
+					break
+				}
 			}
 		}
 	}
@@ -104,24 +131,7 @@ func (a *GestionnaireAuth) purgerExpireesLocked(now time.Time) {
 }
 
 func ipClient(r *http.Request) string {
-	if trustProxyActif() {
-		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			if idx := strings.Index(xff, ","); idx >= 0 {
-				xff = strings.TrimSpace(xff[:idx])
-			}
-			if xff != "" {
-				return xff
-			}
-		}
-		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-			return xri
-		}
-	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
+	return extraireIPClient(r)
 }
 
 func estHTTPS(r *http.Request) bool {
@@ -209,7 +219,7 @@ func (a *GestionnaireAuth) PoserCookie(w http.ResponseWriter, r *http.Request, t
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		Secure:   estHTTPS(r),
 		MaxAge:   86400,
 	})
@@ -230,7 +240,7 @@ func (a *GestionnaireAuth) EffacerCookie(w http.ResponseWriter, r *http.Request)
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		Secure:   estHTTPS(r),
 		MaxAge:   -1,
 	})

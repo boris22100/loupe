@@ -47,3 +47,5 @@ cosign verify-attestation --type spdxjson \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   ghcr.io/boris22100/loupe:latest
 ```
+
+> **Sécurité socket Docker** : monter `/var/run/docker.sock` (même en `:ro` ou avec `group_add`) donne un accès équivalent à `root` sur le démon hôte. Privilégiez un proxy de socket filtrant en lecture seule sur `/containers/json` ou un démon Docker rootless.
