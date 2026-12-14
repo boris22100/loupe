@@ -219,7 +219,7 @@ func (a *GestionnaireAuth) PoserCookie(w http.ResponseWriter, r *http.Request, t
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		Secure:   estHTTPS(r),
 		MaxAge:   86400,
 	})
@@ -240,7 +240,7 @@ func (a *GestionnaireAuth) EffacerCookie(w http.ResponseWriter, r *http.Request)
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		Secure:   estHTTPS(r),
 		MaxAge:   -1,
 	})

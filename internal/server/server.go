@@ -129,16 +129,6 @@ func verifierRequeteAdminMutante(w http.ResponseWriter, r *http.Request) bool {
 			return false
 		}
 	}
-	if r.ContentLength != 0 {
-		ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
-		if semi := strings.Index(ct, ";"); semi >= 0 {
-			ct = strings.TrimSpace(ct[:semi])
-		}
-		if ct != "application/json" {
-			ecrireJSON(w, http.StatusUnsupportedMediaType, map[string]string{"erreur": "Content-Type application/json requis."})
-			return false
-		}
-	}
 	return true
 }
 
