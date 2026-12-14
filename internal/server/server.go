@@ -113,54 +113,7 @@ func trustProxyActif() bool {
 }
 
 
-func verifierRequeteAdminMutante(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
-		return true
-	}
-	if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" {
-		if sfs != "same-origin" && sfs != "none" {
-			ecrireJSON(w, http.StatusForbidden, map[string]string{"erreur": "Origine de requête refusée (CSRF)."})
-			return false
-		}
-	}
-	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-		if !origineAutorisee(r, origin) {
-			ecrireJSON(w, http.StatusForbidden, map[string]string{"erreur": "En-tête Origin invalide."})
-			return false
-		}
-	}
-	return true
-}
 
-func origineAutorisee(r *http.Request, origin string) bool {
-	hoteReq := normaliserHote(r.Host)
-	if hoteReq == "" && trustProxyActif() {
-		hoteReq = normaliserHote(r.Header.Get("X-Forwarded-Host"))
-	}
-	if hoteReq == "" {
-		return false
-	}
-	idx := strings.Index(origin, "://")
-	if idx < 0 {
-		return false
-	}
-	schema := strings.ToLower(origin[:idx])
-	if schema != "http" && schema != "https" {
-		return false
-	}
-	reste := origin[idx+3:]
-	if slash := strings.IndexAny(reste, "/?#"); slash >= 0 {
-		reste = reste[:slash]
-	}
-	hoteOrig := normaliserHote(reste)
-	if hoteOrig == "" || hoteOrig != hoteReq {
-		return false
-	}
-	if estHTTPS(r) && schema != "https" {
-		return false
-	}
-	return true
-}
 
 func estRequeteHoteStatut(r *http.Request, hotes map[string]struct{}) bool {
 	if len(hotes) == 0 {
