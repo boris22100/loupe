@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/boris22100/loupe/internal/config"
 )
+
+const maxReprisesCanal = 3
 
 type Gestionnaire struct {
 	cfg      config.Alertes
@@ -30,7 +33,6 @@ func Nouveau(cfg config.Alertes) *Gestionnaire {
 		client:   &http.Client{Timeout: 8 * time.Second},
 	}
 }
-
 
 func (g *Gestionnaire) PurgerSondes(actives map[string]struct{}) {
 	g.mu.Lock()
@@ -57,11 +59,15 @@ func (g *Gestionnaire) Evaluer(ctx context.Context, groupe, sondeID, nomSonde, s
 	g.mu.Lock()
 	var message string
 	var titre string
+	seuil := g.cfg.ConfirmationEchecs
+	if seuil <= 0 {
+		seuil = 1
+	}
 	canaux := append([]config.CanalAlerte(nil), g.cfg.Canaux...)
 
 	if statut == "erreur" {
 		g.echecs[sondeID]++
-		if g.echecs[sondeID] == g.cfg.ConfirmationEchecs && !g.enAlerte[sondeID] {
+		if g.echecs[sondeID] >= seuil && !g.enAlerte[sondeID] {
 			g.enAlerte[sondeID] = true
 			titre = "Loupe · Incident détecté"
 			message = fmt.Sprintf("[HORS LIGNE] %s / %s — %s", groupe, nomSonde, detail)
@@ -84,11 +90,31 @@ func (g *Gestionnaire) Evaluer(ctx context.Context, groupe, sondeID, nomSonde, s
 		if strings.TrimSpace(canal.URL) == "" {
 			continue
 		}
-		go g.envoyer(ctx, canal, titre, message)
+		go g.envoyerAvecReprises(ctx, canal, titre, message)
 	}
 }
 
-func (g *Gestionnaire) envoyer(ctx context.Context, canal config.CanalAlerte, titre, message string) {
+func (g *Gestionnaire) envoyerAvecReprises(ctx context.Context, canal config.CanalAlerte, titre, message string) {
+	for tentative := 0; tentative <= maxReprisesCanal; tentative++ {
+		if err := g.envoyerUneFois(ctx, canal, titre, message); err == nil {
+			return
+		} else {
+			log.Printf("alerte %s (essai %d/%d) : %v", canal.Nom, tentative+1, maxReprisesCanal+1, err)
+		}
+		if tentative < maxReprisesCanal {
+			delai := time.Duration(tentative+1) * 500 * time.Millisecond
+			timer := time.NewTimer(delai)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
+	}
+}
+
+func (g *Gestionnaire) envoyerUneFois(ctx context.Context, canal config.CanalAlerte, titre, message string) error {
 	var body []byte
 	contentType := "application/json"
 
@@ -111,8 +137,7 @@ func (g *Gestionnaire) envoyer(ctx context.Context, canal config.CanalAlerte, ti
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, canal.URL, bytes.NewReader(body))
 	if err != nil {
-		log.Printf("alerte %s : %v", canal.Nom, err)
-		return
+		return err
 	}
 	req.Header.Set("Content-Type", contentType)
 	if strings.ToLower(canal.Type) == "ntfy" {
@@ -121,8 +146,13 @@ func (g *Gestionnaire) envoyer(ctx context.Context, canal config.CanalAlerte, ti
 
 	resp, err := g.client.Do(req)
 	if err != nil {
-		log.Printf("envoi alerte %s : %v", canal.Nom, err)
-		return
+		return err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("statut HTTP %d", resp.StatusCode)
+	}
+	return nil
 }

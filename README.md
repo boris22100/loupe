@@ -226,3 +226,5 @@ go test -race -v -count=1 ./...
 * **Accessibilité WCAG 2.1 AA & Green IT** : [ACCESSIBILITY.md](ACCESSIBILITY.md)
 * **Historique des versions** : [CHANGELOG.md](CHANGELOG.md)
 * **Wiki & guides pas à pas** : [Wiki du projet](https://github.com/boris22100/loupe/wiki)
+
+> **Sécurité socket Docker** : monter `/var/run/docker.sock` (même en `:ro` ou avec `group_add`) donne un accès équivalent à `root` sur le démon hôte. Privilégiez un proxy de socket filtrant en lecture seule sur `/containers/json` ou un démon Docker rootless.

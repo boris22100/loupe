@@ -3,6 +3,19 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [1.1.0] - 2026-12-14
+
+### Sécurité & Durcissement
+- **Toolchain & dépendances** : passage à Go 1.27.5 (`GO-2026-7037` à `7052`) et `golang.org/x/net v0.64.0`.
+- **Protection CSRF & expansion `${VAR}`** : passage du cookie de session en `SameSite=Strict`, contrôle `Origin` / `Sec-Fetch-Site` / `Content-Type` et liste blanche de variables autorisées lors de l'expansion YAML.
+- **Authentification & accès privé** : refus des mots de passe admin trop courts (`< 12` caractères) ou d'exemple, valeur vide dans `.env.example`, protection par défaut et masquage des détails d'erreurs internes.
+- **Anti-brute-force & rate-limit agents** : extraction IP fiable derrière proxy de confiance (droite de `X-Forwarded-For`), éviction sans suppression des entrées bloquées et comptage isolé par `X-Agent-Id`.
+- **Chaîne logicielle CI** : épinglage des actions et images par SHA/digest et `permissions: contents: read` à la racine du workflow.
+
+### Fiabilité & Documentation
+- **Alertes** : vérification des codes HTTP 2xx, reprises bornées par canal et déclenchement par seuil `>=` avec garde `!enAlerte`.
+- **Documentation** : avertissement sur l'exposition du socket Docker et recommandation d'un proxy de socket filtrant.
+
 ## [1.0.0] - 2026-12-07
 
 Première version stable de **Loupe** — contrat externe gelé en SemVer `1.x` (voir [COMPATIBILITY.md](COMPATIBILITY.md)).

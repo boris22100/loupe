@@ -1,9 +1,9 @@
 module github.com/boris22100/loupe
 
-go 1.27.4
+go 1.27.5
 
 require (
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
