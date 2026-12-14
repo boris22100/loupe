@@ -112,6 +112,66 @@ func trustProxyActif() bool {
 	return v == "1" || v == "true" || v == "oui" || v == "yes"
 }
 
+
+func verifierRequeteAdminMutante(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return true
+	}
+	if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" {
+		if sfs != "same-origin" && sfs != "none" {
+			ecrireJSON(w, http.StatusForbidden, map[string]string{"erreur": "Origine de requête refusée (CSRF)."})
+			return false
+		}
+	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		if !origineAutorisee(r, origin) {
+			ecrireJSON(w, http.StatusForbidden, map[string]string{"erreur": "En-tête Origin invalide."})
+			return false
+		}
+	}
+	if r.ContentLength != 0 {
+		ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+		if semi := strings.Index(ct, ";"); semi >= 0 {
+			ct = strings.TrimSpace(ct[:semi])
+		}
+		if ct != "application/json" {
+			ecrireJSON(w, http.StatusUnsupportedMediaType, map[string]string{"erreur": "Content-Type application/json requis."})
+			return false
+		}
+	}
+	return true
+}
+
+func origineAutorisee(r *http.Request, origin string) bool {
+	hoteReq := normaliserHote(r.Host)
+	if hoteReq == "" && trustProxyActif() {
+		hoteReq = normaliserHote(r.Header.Get("X-Forwarded-Host"))
+	}
+	if hoteReq == "" {
+		return false
+	}
+	idx := strings.Index(origin, "://")
+	if idx < 0 {
+		return false
+	}
+	schema := strings.ToLower(origin[:idx])
+	if schema != "http" && schema != "https" {
+		return false
+	}
+	reste := origin[idx+3:]
+	if slash := strings.IndexAny(reste, "/?#"); slash >= 0 {
+		reste = reste[:slash]
+	}
+	hoteOrig := normaliserHote(reste)
+	if hoteOrig == "" || hoteOrig != hoteReq {
+		return false
+	}
+	if estHTTPS(r) && schema != "https" {
+		return false
+	}
+	return true
+}
+
 func estRequeteHoteStatut(r *http.Request, hotes map[string]struct{}) bool {
 	if len(hotes) == 0 {
 		return false
@@ -238,8 +298,15 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	})
 
 	exigerAccesPrive := func(w http.ResponseWriter, r *http.Request) bool {
-		if _, ok := auth.UtilisateurSession(r); moteur.ConfigCourante().General.AccesPrive && auth.EstActif() && !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Accès privé activé : authentification requise sur /admin."})
+		if !moteur.ConfigCourante().General.AccesPrive {
+			return true
+		}
+		if !auth.EstActif() {
+			ecrireJSON(w, http.StatusServiceUnavailable, map[string]string{"erreur": "Accès privé activé mais authentification /admin inactive."})
+			return false
+		}
+		if _, ok := auth.UtilisateurSession(r); !ok {
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Accès privé activé : authentification requise."})
 			return false
 		}
 		return true
@@ -270,7 +337,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 		detail, trouve, err := moteur.DetailSonde(r.Context(), id, heures)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("erreur lecture historique : %v", err), http.StatusInternalServerError)
+			http.Error(w, "erreur interne lors de la lecture de l'historique", http.StatusInternalServerError)
 			return
 		}
 		if !trouve {
@@ -442,7 +509,10 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
+		if !verifierRequeteAdminMutante(w, r) {
+			return
+		})
 			return
 		}
 
@@ -450,7 +520,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		case http.MethodGet:
 			cfgBrut, err := config.ChargerBrut(configPath)
 			if err != nil {
-				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "Erreur interne du serveur."})
 				return
 			}
 			ecrireJSON(w, http.StatusOK, cfgBrut)
@@ -458,7 +528,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		case http.MethodPut:
 			var nouvelle config.Config
 			if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&nouvelle); err != nil {
-				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": fmt.Sprintf("JSON invalide : %v", err)})
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Requête JSON invalide."})
 				return
 			}
 			if err := config.Sauvegarder(configPath, &nouvelle); err != nil {
@@ -467,7 +537,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			}
 			cfgEtendue, err := config.Charger(configPath)
 			if err != nil {
-				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+				ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "Erreur interne du serveur."})
 				return
 			}
 			moteur.Recharger(cfgEtendue)
@@ -488,7 +558,10 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
+		if !verifierRequeteAdminMutante(w, r) {
+			return
+		})
 			return
 		}
 
@@ -504,7 +577,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 		cfgBrut, err := config.ChargerBrut(configPath)
 		if err != nil {
-			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "Erreur interne du serveur."})
 			return
 		}
 
@@ -526,7 +599,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		}
 		cfgEtendue, err := config.Charger(configPath)
 		if err != nil {
-			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": err.Error()})
+			ecrireJSON(w, http.StatusInternalServerError, map[string]string{"erreur": "Erreur interne du serveur."})
 			return
 		}
 		moteur.Recharger(cfgEtendue)
@@ -540,7 +613,10 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 	mux.HandleFunc("/api/admin/config/yaml", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
+		if !verifierRequeteAdminMutante(w, r) {
+			return
+		})
 			return
 		}
 
@@ -587,13 +663,16 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
+		if !verifierRequeteAdminMutante(w, r) {
+			return
+		})
 			return
 		}
 
 		var sonde config.Sonde
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&sonde); err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": fmt.Sprintf("sonde invalide : %v", err)})
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Paramètres de sonde invalides."})
 			return
 		}
 		if strings.TrimSpace(sonde.Type) == "" {
@@ -614,7 +693,10 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
+		if !verifierRequeteAdminMutante(w, r) {
+			return
+		})
 			return
 		}
 
