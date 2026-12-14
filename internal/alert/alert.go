@@ -114,6 +114,10 @@ func (g *Gestionnaire) envoyerAvecReprises(ctx context.Context, canal config.Can
 	}
 }
 
+func (g *Gestionnaire) envoyer(ctx context.Context, canal config.CanalAlerte, titre, message string) {
+	_ = g.envoyerUneFois(ctx, canal, titre, message)
+}
+
 func (g *Gestionnaire) envoyerUneFois(ctx context.Context, canal config.CanalAlerte, titre, message string) error {
 	var body []byte
 	contentType := "application/json"
