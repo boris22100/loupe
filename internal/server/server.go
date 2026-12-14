@@ -509,10 +509,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 	mux.HandleFunc("/api/admin/config", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
-		if !verifierRequeteAdminMutante(w, r) {
-			return
-		})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
@@ -558,10 +555,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
-		if !verifierRequeteAdminMutante(w, r) {
-			return
-		})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
@@ -613,10 +607,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 	mux.HandleFunc("/api/admin/config/yaml", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
-		if !verifierRequeteAdminMutante(w, r) {
-			return
-		})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
@@ -663,10 +654,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
-		if !verifierRequeteAdminMutante(w, r) {
-			return
-		})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
@@ -693,10 +681,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			return
 		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
-			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."}
-		if !verifierRequeteAdminMutante(w, r) {
-			return
-		})
+			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
