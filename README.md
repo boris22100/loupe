@@ -84,8 +84,20 @@ Loupe peut importer tes ressources **Pangolin** pour contrôler simultanément l
 | `LOUPE_DB` | `data/loupe.db` | Non | Chemin de la base SQLite. |
 | `LOUPE_ADDR` | `:8080` | Non | Adresse et port d'écoute HTTP du conteneur. |
 | `LOUPE_STATUT_HOST` | *(vide)* | Non | Domaine(s) dédié(s) (séparés par virgule) servant `/statut` sur `/` et renvoyant `404` sur `/admin` et les API internes. |
+| `LOUPE_TRUST_PROXY` | *(vide)* | Non | Activer uniquement derrière un reverse proxy de confiance : les en-têtes `X-Forwarded-For` (dernier IP de droite hors proxy) et `X-Forwarded-Host` sont alors honorés. |
 
-Toute variable `${MA_VARIABLE}` dans `config/loupe.yml` (ex. `${LOUPE_WEBHOOK_URL}`, `${ADGUARD_USER}`, `${ADGUARD_PASS}`) est résolue au chargement et préservée sous forme `${...}` lors des sauvegardes `/admin`. Modifier `.env` nécessite un `docker compose up -d --force-recreate`.
+### Accès privé par défaut ( rupture depuis la 1.1.0 )
+
+Depuis la **1.1.0**, le tableau de bord `/` et les API de lecture (`/api/etat`, `/api/sonde/*`, `/api/flux`) sont **protégés par authentification admin par défaut** (`general.acces_prive: true` implicite). Pour exposer un tableau de bord public sans authentification (ancien comportement), ajoutez explicitement dans `config/loupe.yml` :
+
+```yaml
+general:
+  acces_prive: false
+```
+
+Le démarrage est refusé si le mode privé est actif sans `LOUPE_ADMIN_PASS` : un mot de passe admin (12 caractères minimum) est donc requis par défaut.
+
+Toute variable `${MA_VARIABLE}` dans `config/loupe.yml` (ex. `${LOUPE_WEBHOOK_URL}`, `${ADGUARD_USER}`, `${ADGUARD_PASS}`) est résolue au chargement et préservée sous forme `${...}` lors des sauvegardes `/admin`. Les variables sensibles `LOUPE_ADMIN_PASS`, `LOUPE_ADMIN_USER`, `LOUPE_TRUST_PROXY`, `LOUPE_STATUT_HOST`, `AGENT_SECRET` et `AGENT_ID` ne sont **jamais** résolues dans le YAML (elles restent littérales) afin d'éviter toute fuite de secret via la configuration. Modifier `.env` nécessite un `docker compose up -d --force-recreate`.
 
 ---
 

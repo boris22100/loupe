@@ -36,6 +36,7 @@ func TestE2EBalayageEtBackupRoundTripSQLite(t *testing.T) {
 
 	cfgYAML := `general:
   nom: Loupe E2E
+  acces_prive: false
   intervalle: 30s
   retention_jours: 30
 alertes:

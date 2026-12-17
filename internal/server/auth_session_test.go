@@ -22,7 +22,7 @@ func TestPersistanceSessionSQLite(t *testing.T) {
 	defer store.Fermer()
 
 	auth1 := NouvelAuthDepuisEnvAvecStore(store)
-	token, ok := auth1.VerifierIdentifiants("127.0.0.1", "admin", "MotDePasseRobuste!2026")
+	token, _, ok := auth1.VerifierIdentifiants("127.0.0.1", "admin", "MotDePasseRobuste!2026")
 	if !ok || token == "" {
 		t.Fatal("connexion initiale refusée")
 	}
