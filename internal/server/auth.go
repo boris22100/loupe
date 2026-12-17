@@ -155,9 +155,9 @@ func (a *GestionnaireAuth) EstBloque(ip string) (bool, time.Duration) {
 	return false, 0
 }
 
-func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse string) (string, bool) {
+func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse string) (string, time.Duration, bool) {
 	if !a.actif {
-		return "", false
+		return "", 0, false
 	}
 
 	uHash := sha256.Sum256([]byte(strings.TrimSpace(utilisateur)))
@@ -167,7 +167,14 @@ func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse stri
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.purgerExpireesLocked(time.Now())
+	now := time.Now()
+	a.purgerExpireesLocked(now)
+
+	// Contrôle de blocage et comptage dans la MÊME section critique
+	// (audit L6) : pas de fenêtre de course entre EstBloque et l'incrément.
+	if t, ok := a.tentatives[ip]; ok && now.Before(t.bloqueJusq) {
+		return "", time.Until(t.bloqueJusq), false
+	}
 
 	if !uOK || !pOK {
 		t := a.tentatives[ip]
@@ -180,13 +187,12 @@ func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse stri
 			t.bloqueJusq = time.Now().Add(5 * time.Minute)
 			t.echecs = 0
 		}
-		return "", false
+		return "", 0, false
 	}
 
 	delete(a.tentatives, ip)
 
 	// Nettoyage léger des sessions expirées
-	now := time.Now()
 	for k, s := range a.sessions {
 		if now.After(s.expire) {
 			delete(a.sessions, k)
@@ -195,14 +201,14 @@ func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse stri
 
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
-		return "", false
+		return "", 0, false
 	}
 	token := hex.EncodeToString(buf)
 	expire := now.Add(24 * time.Hour)
 	if a.store != nil {
 		_ = a.store.PurgerSessionsExpirees(now)
 		if err := a.store.EnregistrerSession(hashTokenSession(token), a.userNom, expire); err != nil {
-			return "", false
+			return "", 0, false
 		}
 	} else {
 		a.sessions[token] = sessionInfo{
@@ -210,7 +216,7 @@ func (a *GestionnaireAuth) VerifierIdentifiants(ip, utilisateur, motDePasse stri
 			expire:      expire,
 		}
 	}
-	return token, true
+	return token, 0, true
 }
 
 func (a *GestionnaireAuth) PoserCookie(w http.ResponseWriter, r *http.Request, token string) {
@@ -219,7 +225,7 @@ func (a *GestionnaireAuth) PoserCookie(w http.ResponseWriter, r *http.Request, t
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		Secure:   estHTTPS(r),
 		MaxAge:   86400,
 	})
@@ -240,7 +246,7 @@ func (a *GestionnaireAuth) EffacerCookie(w http.ResponseWriter, r *http.Request)
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		Secure:   estHTTPS(r),
 		MaxAge:   -1,
 	})

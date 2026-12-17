@@ -118,6 +118,9 @@ func TestRoutesAdminProtegeesSansSession(t *testing.T) {
 
 	for _, rt := range routes {
 		req := httptest.NewRequest(rt.method, rt.path, strings.NewReader("{}"))
+		if rt.method == http.MethodPost || rt.method == http.MethodPut {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
@@ -132,6 +135,7 @@ func TestAuthBruteForceEtPreservationSecrets(t *testing.T) {
 	// 1. 5 échecs consécutifs depuis la même IP -> blocage 429 au 6e essai
 	for i := 0; i < 5; i++ {
 		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"mauvais"}`))
+		req.Header.Set("Content-Type", "application/json")
 		req.RemoteAddr = "203.0.113.10:1234"
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -140,6 +144,7 @@ func TestAuthBruteForceEtPreservationSecrets(t *testing.T) {
 		}
 	}
 	reqBloque := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"MotDePasseRobuste!2026"}`))
+	reqBloque.Header.Set("Content-Type", "application/json")
 	reqBloque.RemoteAddr = "203.0.113.10:1234"
 	recBloque := httptest.NewRecorder()
 	h.ServeHTTP(recBloque, reqBloque)
@@ -147,8 +152,9 @@ func TestAuthBruteForceEtPreservationSecrets(t *testing.T) {
 		t.Fatalf("anti-brute-force attendu 429, reçu %d", recBloque.Code)
 	}
 
-	// 2. Connexion légitime depuis une autre IP -> cookie HttpOnly + SameSite=Lax
+	// 2. Connexion légitime depuis une autre IP -> cookie HttpOnly + SameSite=Strict (audit L1)
 	reqOK := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"utilisateur":"admin","mot_de_passe":"MotDePasseRobuste!2026"}`))
+	reqOK.Header.Set("Content-Type", "application/json")
 	reqOK.RemoteAddr = "203.0.113.20:5678"
 	recOK := httptest.NewRecorder()
 	h.ServeHTTP(recOK, reqOK)
@@ -156,7 +162,7 @@ func TestAuthBruteForceEtPreservationSecrets(t *testing.T) {
 		t.Fatalf("login valide attendu 200, reçu %d", recOK.Code)
 	}
 	cookies := recOK.Result().Cookies()
-	if len(cookies) == 0 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+	if len(cookies) == 0 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie session non conforme sécurité : %+v", cookies)
 	}
 
@@ -178,6 +184,7 @@ func TestAuthBruteForceEtPreservationSecrets(t *testing.T) {
 
 	// 4. Sauvegarde via PUT et vérification que le fichier disque conserve la variable intacte
 	reqPut := httptest.NewRequest(http.MethodPut, "/api/admin/config", bytes.NewReader(recCfg.Body.Bytes()))
+	reqPut.Header.Set("Content-Type", "application/json")
 	reqPut.AddCookie(cookies[0])
 	recPut := httptest.NewRecorder()
 	h.ServeHTTP(recPut, reqPut)

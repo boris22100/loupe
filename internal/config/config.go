@@ -28,8 +28,18 @@ type General struct {
 	Intervalle string `yaml:"intervalle" json:"intervalle"`
 	Fuseau     string `yaml:"fuseau,omitempty" json:"fuseau"`
 	Theme      string `yaml:"theme,omitempty" json:"theme"`
-	AccesPrive     bool   `yaml:"acces_prive,omitempty" json:"acces_prive"`
-	RetentionJours int    `yaml:"retention_jours,omitempty" json:"retention_jours"`
+	// AccesPrive protège le tableau de bord (/api/etat, /api/sonde, /api/flux,
+	// /api/incidents) derrière la session /admin. Défaut : true (audit L3 —
+	// les routes ne divulguent plus la topologie interne par défaut). La page
+	// publique /statut n'est pas impactée. Mettre explicitement false pour un
+	// dashboard public.
+	AccesPrive     *bool `yaml:"acces_prive,omitempty" json:"acces_prive,omitempty"`
+	RetentionJours int   `yaml:"retention_jours,omitempty" json:"retention_jours"`
+}
+
+// EstAccesPrive : le mode privé est activé par défaut.
+func (g General) EstAccesPrive() bool {
+	return boolVal(g.AccesPrive, true)
 }
 
 func (g General) RetentionEffective() int {
@@ -399,10 +409,20 @@ func ValiderEtSauvegarderYAML(chemin string, brut []byte) (*Config, error) {
 	return Charger(chemin)
 }
 
+// variablesInterditesExpansion : clés sensibles jamais injectables dans
+// loupe.yml via ${VAR} (audit L1 : empêcher qu'un motif de sonde malveillant
+// exfiltre un secret d'administration ou d'agent).
+var variablesInterditesExpansion = []string{
+	"LOUPE_ADMIN_PASS", "LOUPE_ADMIN_USER", "LOUPE_TRUST_PROXY",
+	"LOUPE_STATUT_HOST", "AGENT_SECRET", "AGENT_ID",
+}
+
 func getenvSecurise(cle string) string {
 	k := strings.TrimSpace(cle)
-	if k == "LOUPE_ADMIN_PASS" || k == "LOUPE_ADMIN_USER" {
-		return ""
+	for _, interdite := range variablesInterditesExpansion {
+		if k == interdite {
+			return ""
+		}
 	}
 	return os.Getenv(k)
 }
