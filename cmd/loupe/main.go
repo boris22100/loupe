@@ -103,6 +103,13 @@ func main() {
 		log.Fatalf("Erreur configuration : %v", err)
 	}
 
+	// Audit L3 : refuser de démarrer avec un dashboard privé sans
+	// authentification configurée (sinon toutes les routes protégées
+	// répondraient 503 et le tableau de bord serait vide).
+	if cfg.General.EstAccesPrive() && strings.TrimSpace(os.Getenv("LOUPE_ADMIN_PASS")) == "" {
+		log.Fatalf("Refus de démarrer : acces_prive est activé (défaut) mais LOUPE_ADMIN_PASS est vide. Définissez LOUPE_ADMIN_PASS dans .env, ou mettez explicitement acces_prive: false dans %s si vous acceptez un tableau de bord public.", configPath)
+	}
+
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
 		log.Fatalf("Erreur création dossier data : %v", err)
 	}
@@ -132,6 +139,7 @@ func main() {
 		Addr:              addr,
 		Handler:           server.NouveauHandler(moteur, broker, brokerPublic, configPath),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

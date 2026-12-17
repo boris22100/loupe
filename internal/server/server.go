@@ -2,8 +2,8 @@ package server
 
 import (
 	"bytes"
-	"github.com/boris22100/loupe/internal/version"
 	"context"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boris22100/loupe/internal/version"
 	"github.com/boris22100/loupe/frontend"
 	"github.com/boris22100/loupe/internal/agent"
 	"github.com/boris22100/loupe/internal/config"
@@ -76,6 +77,40 @@ func ecrireJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func estErreurTailleCorps(err error) bool {
+	var tropGrand *http.MaxBytesError
+	return errors.As(err, &tropGrand)
+}
+
+// decoderJSONLimite décode un corps JSON plafonné via http.MaxBytesReader
+// (audit commune #5) : dépassement -> 413, JSON invalide -> 400.
+func decoderJSONLimite(w http.ResponseWriter, r *http.Request, limite int64, cible any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limite)
+	if err := json.NewDecoder(r.Body).Decode(cible); err != nil {
+		if estErreurTailleCorps(err) {
+			ecrireJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"erreur": "Corps de requête trop volumineux."})
+		} else {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Requête JSON invalide."})
+		}
+		return false
+	}
+	return true
+}
+
+// lireBrutLimite lit un corps brut plafonné via http.MaxBytesReader.
+func lireBrutLimite(w http.ResponseWriter, r *http.Request, limite int64) ([]byte, bool) {
+	brut, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limite))
+	if err != nil {
+		if estErreurTailleCorps(err) {
+			ecrireJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"erreur": "Corps de requête trop volumineux."})
+		} else {
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Lecture du corps de requête impossible."})
+		}
+		return nil, false
+	}
+	return brut, true
 }
 
 
@@ -241,7 +276,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	})
 
 	exigerAccesPrive := func(w http.ResponseWriter, r *http.Request) bool {
-		if !moteur.ConfigCourante().General.AccesPrive {
+		if !moteur.ConfigCourante().General.EstAccesPrive() {
 			return true
 		}
 		if !auth.EstActif() {
@@ -300,21 +335,18 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 
 
 	// --- Remontée Push des agents distants ---
+	// Audit L5 : le comptage d'échecs se fait par X-Agent-Id (jamais une IP
+	// partagée derrière un reverse proxy) et le blocage ne s'applique qu'aux
+	// requêtes qui ont ÉCHOUÉ à s'authentifier — une signature valide n'est
+	// jamais rejetée, même si la clé/IP précédemment échouée est bloquée.
 	limAgent := nouveauLimiteurAgent(10, 5*time.Minute)
 	mux.HandleFunc("/api/agent/push", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 			return
 		}
-		ipClient := ipDepuisRequete(r)
-		if limAgent.estBloquee(ipClient, time.Now()) {
-			w.Header().Set("Retry-After", "300")
-			ecrireJSON(w, http.StatusTooManyRequests, map[string]string{"erreur": "Trop de tentatives invalides. Réessayez plus tard."})
-			return
-		}
-		rawBody, err := io.ReadAll(io.LimitReader(r.Body, 32<<10))
-		if err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "lecture payload agent impossible"})
+		rawBody, ok := lireBrutLimite(w, r, 32<<10)
+		if !ok {
 			return
 		}
 		var rep agent.RapportAgent
@@ -330,11 +362,20 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		sigHdr := strings.TrimSpace(r.Header.Get("X-Agent-Signature"))
 		autorise := tsHdr != "" && sigHdr != "" && moteur.VerifierAgentHMAC(agentID, tsHdr, sigHdr, rawBody, time.Now())
 		if !autorise {
-			limAgent.enregistrerEchec(ipClient, time.Now())
+			cle := agentID
+			if cle == "" {
+				cle = "ip:" + ipDepuisRequete(r)
+			}
+			if limAgent.estBloquee(cle, time.Now()) {
+				w.Header().Set("Retry-After", "300")
+				ecrireJSON(w, http.StatusTooManyRequests, map[string]string{"erreur": "Trop de tentatives invalides. Réessayez plus tard."})
+				return
+			}
+			limAgent.enregistrerEchec(cle, time.Now())
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Agent non autorisé."})
 			return
 		}
-		limAgent.reinitialiser(ipClient)
+		limAgent.reinitialiser(agentID)
 		rep.AgentID = agentID
 		agent.RegistreGlobal.Enregistrer(rep)
 		ecrireJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -387,17 +428,12 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 			return
 		}
+		if !exigerMutationLegitime(w, r, true) {
+			return
+		}
 		if !auth.EstActif() {
 			ecrireJSON(w, http.StatusServiceUnavailable, map[string]string{
 				"erreur": "Administration non configurée (définir LOUPE_ADMIN_PASS dans .env).",
-			})
-			return
-		}
-
-		ip := ipClient(r)
-		if bloque, reste := auth.EstBloque(ip); bloque {
-			ecrireJSON(w, http.StatusTooManyRequests, map[string]string{
-				"erreur": fmt.Sprintf("Trop de tentatives. Réessayez dans %d s.", int(reste.Seconds())+1),
 			})
 			return
 		}
@@ -406,13 +442,21 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			Utilisateur string `json:"utilisateur"`
 			MotDePasse  string `json:"mot_de_passe"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "requête invalide"})
+		if !decoderJSONLimite(w, r, 4096, &body) {
 			return
 		}
 
-		token, ok := auth.VerifierIdentifiants(ip, body.Utilisateur, body.MotDePasse)
+		// Contrôle de blocage et comptage d'échecs dans la même section
+		// critique (audit L6) : aucune fenêtre de course entre les deux.
+		ip := ipClient(r)
+		token, reste, ok := auth.VerifierIdentifiants(ip, body.Utilisateur, body.MotDePasse)
 		if !ok {
+			if reste > 0 {
+				ecrireJSON(w, http.StatusTooManyRequests, map[string]string{
+					"erreur": fmt.Sprintf("Trop de tentatives. Réessayez dans %d s.", int(reste.Seconds())+1),
+				})
+				return
+			}
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Identifiant ou mot de passe incorrect."})
 			return
 		}
@@ -427,6 +471,9 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	mux.HandleFunc("/api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if !exigerMutationLegitime(w, r, false) {
 			return
 		}
 		auth.EffacerCookie(w, r)
@@ -466,13 +513,17 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			ecrireJSON(w, http.StatusOK, cfgBrut)
 
 		case http.MethodPut:
+			if !exigerMutationLegitime(w, r, true) {
+				return
+			}
 			var nouvelle config.Config
-			if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&nouvelle); err != nil {
-				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Requête JSON invalide."})
+			if !decoderJSONLimite(w, r, 2<<20, &nouvelle) {
 				return
 			}
 			if err := config.Sauvegarder(configPath, &nouvelle); err != nil {
-				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+				// Ne pas renvoyer err.Error() (audit L3 : peut contenir des chemins locaux)
+				log.Printf("sauvegarde config depuis /admin : %v", err)
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Configuration refusée : vérifier la validité des champs et les droits d'écriture."})
 				return
 			}
 			cfgEtendue, err := config.Charger(configPath)
@@ -497,6 +548,9 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 			return
 		}
+		if !exigerMutationLegitime(w, r, true) {
+			return
+		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
@@ -507,8 +561,7 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			Motif    string `json:"motif"`
 			DureeMin int    `json:"duree_min"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&body); err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "requête maintenance invalide"})
+		if !decoderJSONLimite(w, r, 8192, &body) {
 			return
 		}
 
@@ -531,7 +584,9 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 		}
 
 		if err := config.Sauvegarder(configPath, cfgBrut); err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+			// Ne pas renvoyer err.Error() (audit L3)
+			log.Printf("sauvegarde maintenance : %v", err)
+			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Bascule maintenance impossible : vérifier les droits d'écriture."})
 			return
 		}
 		cfgEtendue, err := config.Charger(configPath)
@@ -549,6 +604,11 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	})
 
 	mux.HandleFunc("/api/admin/config/yaml", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if !exigerMutationLegitime(w, r, false) {
+				return
+			}
+		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
@@ -569,14 +629,20 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			_, _ = w.Write(brut)
 
 		case http.MethodPost:
-			brut, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
-			if err != nil {
-				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "lecture du fichier YAML impossible"})
+			brut, ok := lireBrutLimite(w, r, 2<<20)
+			if !ok {
 				return
 			}
 			cfgEtendue, err := config.ValiderEtSauvegarderYAML(configPath, brut)
 			if err != nil {
-				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": err.Error()})
+				// Les messages de validation YAML sont contrôlés ; les erreurs
+				// d'écriture peuvent contenir des chemins -> log + générique (audit L3)
+				msg := err.Error()
+				if strings.Contains(msg, "écriture") || strings.Contains(msg, "atomique") || strings.Contains(msg, "remplacement") {
+					log.Printf("import YAML depuis /admin : %v", err)
+					msg = "Import impossible : vérifier les droits d'écriture."
+				}
+				ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": msg})
 				return
 			}
 			moteur.Recharger(cfgEtendue)
@@ -596,14 +662,16 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 			return
 		}
+		if !exigerMutationLegitime(w, r, true) {
+			return
+		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
 		var sonde config.Sonde
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&sonde); err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Paramètres de sonde invalides."})
+		if !decoderJSONLimite(w, r, 64<<10, &sonde) {
 			return
 		}
 		if strings.TrimSpace(sonde.Type) == "" {
@@ -623,14 +691,16 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
 			return
 		}
+		if !exigerMutationLegitime(w, r, false) {
+			return
+		}
 		if _, ok := auth.UtilisateurSession(r); !ok {
 			ecrireJSON(w, http.StatusUnauthorized, map[string]string{"erreur": "Authentification requise."})
 			return
 		}
 
-		brut, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
-		if err != nil {
-			ecrireJSON(w, http.StatusBadRequest, map[string]string{"erreur": "lecture du blueprint impossible"})
+		brut, ok := lireBrutLimite(w, r, 4<<20)
+		if !ok {
 			return
 		}
 		res, err := probe.AnalyserBlueprintPangolin(brut)
@@ -694,6 +764,9 @@ func NouveauHandler(moteur *engine.Moteur, broker *Broker, brokerPublic *Broker,
 	mux.HandleFunc("/api/incidents/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost && r.Method != http.MethodDelete {
 			http.Error(w, "méthode non autorisée", http.StatusMethodNotAllowed)
+			return
+		}
+		if !exigerMutationLegitime(w, r, false) {
 			return
 		}
 		utilisateur, ok := auth.UtilisateurSession(r)

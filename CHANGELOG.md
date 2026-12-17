@@ -5,16 +5,21 @@ Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 
 ## [1.1.0] - 2026-12-14
 
+### ⚠️ Rupture (breaking change)
+- **Tableau de bord et API privés par défaut** : `general.acces_prive` vaut désormais `true` par défaut. `/`, `/api/etat`, `/api/sonde/*`, `/api/flux` exigent une session admin tant qu'aucun opt-out explicite (`acces_prive: false`) n'est présent dans `loupe.yml`. Le démarrage est refusé (`log.Fatal`) si le mode privé est actif sans `LOUPE_ADMIN_PASS`. Pour retrouver l'ancien comportement (tableau de bord public), ajouter explicitement `acces_prive: false`.
+
 ### Sécurité & Durcissement
 - **Toolchain & dépendances** : passage à Go 1.27.5 (`GO-2026-7037` à `7052`) et `golang.org/x/net v0.64.0`.
-- **Protection CSRF & expansion `${VAR}`** : passage du cookie de session en `SameSite=Strict`, contrôle `Origin` / `Sec-Fetch-Site` / `Content-Type` et liste blanche de variables autorisées lors de l'expansion YAML.
-- **Authentification & accès privé** : refus des mots de passe admin trop courts (`< 12` caractères) ou d'exemple, valeur vide dans `.env.example`, protection par défaut et masquage des détails d'erreurs internes.
-- **Anti-brute-force & rate-limit agents** : extraction IP fiable derrière proxy de confiance (droite de `X-Forwarded-For`), éviction sans suppression des entrées bloquées et comptage isolé par `X-Agent-Id`.
-- **Chaîne logicielle CI** : épinglage des actions et images par SHA/digest et `permissions: contents: read` à la racine du workflow.
+- **Protection CSRF effective sur toutes les mutations authentifiées par cookie (L1)** : chaque route mutative (`/api/auth/login`, `/api/auth/logout`, `/api/admin/config`, `/api/admin/config/yaml`, `/api/admin/tester`, `/api/admin/maintenance`, `/api/admin/pangolin/parse`, `/api/incidents/*/ack`) applique une triple barrière `exigerMutationLegitime` : refus `403` si `Sec-Fetch-Site` est `cross-site`, vérification que `Origin` correspond à l'hôte servi (en-tête `X-Forwarded-Host` honoré uniquement avec `LOUPE_TRUST_PROXY`), et exigence `Content-Type: application/json` sur les endpoints JSON mutatifs. Cookie de session passé en `SameSite=Strict`.
+- **Expansion `${VAR}` restreinte (L1)** : les variables d'environnement sensibles (`LOUPE_ADMIN_PASS`, `LOUPE_ADMIN_USER`, `LOUPE_TRUST_PROXY`, `LOUPE_STATUT_HOST`, `AGENT_SECRET`, `AGENT_ID`) ne sont plus résolues dans le YAML : elles restent littérales sous forme `${...}` et ne peuvent plus fuiter via la configuration ou `/api/statut`.
+- **Accès privé par défaut (L3)** : `AccesPrive` devient `*bool` (défaut `true`), refus de démarrage si activé sans mot de passe admin, et messages d'erreur génériques (`log.Printf` côté serveur, jamais `err.Error()` renvoyé au client).
+- **Anti-brute-force & rate-limit agents (L5/L6)** : le contrôle de signature précède tout blocage — une requête authentifiée valide n'est **jamais** rejetée en `429`, même si son IP source a été bloquée par des échecs anonymes ; le comptage d'échecs se fait par `X-Agent-Id` authentifié (repli `ip:` derrière proxy non fiable) ; contrôle et comptage partagent la même section critique (plus de course entre `EstBloque` et `VerifierIdentifiants`) ; les entrées bloquées ne sont jamais évincées ; IP extraite de la droite de `X-Forwarded-For` hors proxys de confiance.
+- **Chaîne logicielle CI (L7)** : épinglage des 11 actions GitHub par SHA (vérifié par `git/refs/tags`) et `permissions: contents: read` à la racine du workflow.
 
 ### Fiabilité & Documentation
-- **Alertes** : vérification des codes HTTP 2xx, reprises bornées par canal et déclenchement par seuil `>=` avec garde `!enAlerte`.
-- **Documentation** : avertissement sur l'exposition du socket Docker et recommandation d'un proxy de socket filtrant.
+- **Alertes (L8)** : vérification des codes HTTP 2xx, reprises bornées par canal et déclenchement par seuil `>=` avec garde `!enAlerte`.
+- **Plafonds serveur (commune 5)** : `http.MaxBytesReader` sur toutes les routes lisant un corps (JSON 2 Mio, YAML 2 Mio, blueprint 4 Mio, test 64 Kio) avec réponse `413` explicite, et `ReadTimeout: 30s` sur le serveur HTTP.
+- **Documentation** : avertissement sur l'exposition du socket Docker et recommandation d'un proxy de socket filtrant (L4) ; nouveau comportement par défaut documenté dans `README.md` et `SECURITY.md`.
 
 ## [1.0.0] - 2026-12-07
 

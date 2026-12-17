@@ -29,6 +29,7 @@ func setupServeurTestV08(t *testing.T) http.Handler {
 
 	cfgYAML := `general:
   nom: Loupe Test
+  acces_prive: false
   intervalle: 30s
   retention_jours: 30
 groupes:
@@ -232,6 +233,7 @@ func TestIntegrationIncidentAck(t *testing.T) {
 
 	cfgYAML := `general:
   nom: Loupe Test
+  acces_prive: false
   intervalle: 30s
   retention_jours: 30
 groupes:
@@ -343,6 +345,7 @@ func TestIntegrationBackupEtRestauration(t *testing.T) {
 
 	cfgYAML := `general:
   nom: Loupe Restore
+  acces_prive: false
   intervalle: 30s
   retention_jours: 30
 groupes:
