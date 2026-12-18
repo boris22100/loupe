@@ -3,6 +3,12 @@
 Toutes les évolutions notables de **Loupe** sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la gestion des versions suit [SemVer](https://semver.org/lang/fr/).
 
+## [1.1.1] - 2026-12-18
+
+### Corrections
+- **Tableau de bord privé : fin de la boucle « Reconnexion… »** : depuis l'accès privé par défaut (1.1.0), un visiteur anonyme voyait le bandeau « Reconnexion… » (SSE en boucle sur `/api/flux` en 401) et un état « Non configuré » trompeur (`/api/etat` en 401 rendu comme un état vide). Le tableau de bord affiche désormais un bandeau clair « Tableau de bord privé » avec un lien vers `/admin`, l'EventSource s'arrête en cas de 401 (la reconnexion ne reste active que pour les coupures réseau), et le journal des incidents indique « Connexion admin requise. ».
+- **CI : actions migrées vers Node 24** : les 11 actions GitHub sont mises à jour vers des versions dont le runtime est `node24` (fin des avertissements de dépréciation Node 20) : `checkout` v7.0.1, `setup-go` v7.1.0, `upload-artifact` v7.0.2, `download-artifact` v8.0.2, `setup-qemu` v4.4.0, `setup-buildx` v4.4.1, `login` v4.8.0, `metadata` v6.2.0, `build-push` v7.4.0, `sbom-action` v0.24.4, `cosign-installer` v4.1.4 — toutes épinglées par SHA vérifié.
+
 ## [1.1.0] - 2026-12-14
 
 ### ⚠️ Rupture (breaking change)
