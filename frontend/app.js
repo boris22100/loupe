@@ -494,23 +494,50 @@ periodBtns.forEach((b)=> b.classList.toggle("active",b===btn));
 if (sondeActiveID) rafraichirDetail(sondeActiveID,periodeActive,false);
 });
 });
+// Tableau de bord privé (acces_prive par défaut depuis la 1.1.1) : les appels
+// anonymes reçoivent 401. On l'affiche clairement au lieu d'une boucle de
+// reconnexion SSE et d'un état "Non configuré" trompeur.
+const elDashPrive=document.getElementById("dash-prive");
+let sseSource=null;
+function afficherAccesPrive(){
+if (sseSource){sseSource.close();sseSource=null;}
+elSseBadge.textContent="Accès privé";
+elSseBadge.classList.add("offline");
+if (elDashPrive){
+elDashPrive.innerHTML="<strong>Tableau de bord privé :</strong> connectez-vous à l’<a href=\"/admin\">administration</a> pour consulter les sondes, ou passez la configuration en <code>acces_prive: false</code> pour un affichage public.";
+elDashPrive.classList.remove("hidden");
+}
+}
 function connecterSSE(){
 const es=new EventSource("/api/flux");
+sseSource=es;
 es.onopen=()=>{
 elSseBadge.textContent="Temps réel";
 elSseBadge.classList.remove("offline");
+if (elDashPrive) elDashPrive.classList.add("hidden");
 };
 es.onmessage=(ev)=>{
 try{renderEtat(JSON.parse(ev.data));} catch (_){}
 };
 es.onerror=()=>{
+// Un 401 sur /api/flux est définitif (accès privé) : on sonde /api/etat
+// pour distinguer d'une simple coupure réseau, et on stoppe la reconnexion.
+fetch("/api/etat",{cache:"no-store"}).then((r)=>{
+if (r.status===401){afficherAccesPrive();return;}
 elSseBadge.textContent="Reconnexion…";
 elSseBadge.classList.add("offline");
+}).catch(()=>{
+elSseBadge.textContent="Reconnexion…";
+elSseBadge.classList.add("offline");
+});
 };
 }
 fetch("/api/etat",{cache:"no-store"})
-.then((r)=> r.json())
-.then(renderEtat)
+.then((r)=>{
+if (r.status===401){afficherAccesPrive();return null;}
+return r.ok? r.json(): null;
+})
+.then((etat)=>{ if (etat) renderEtat(etat); })
 .catch(()=>{});
 connecterSSE();
 })();
@@ -557,5 +584,5 @@ first.focus();
 }
 });
 })();
-const ib=document.getElementById("inc-box"),il=document.getElementById("inc-list");async function chargerInc(){if(!ib||!il||!ib.open)return;il.textContent="Chargement…";try{const r=await(await fetch("/api/incidents?limite=20")).json(),l=r.incidents||[],pa=!!r.peut_ack;il.textContent=l.length?"":"Aucun incident.";l.forEach(i=>{const d=document.createElement("div");d.className="hint-text";d.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0";const s=document.createElement("span");s.textContent=`${i.sonde_nom} (${i.groupe}) — ${i.statut}${i.en_cours?" (en cours)":` (${Math.round((i.duree_sec||0)/60)}m)`} · ${new Date(i.debut_unix*1000).toLocaleString("fr-FR")}${i.motif?` · ${i.motif}`:""}${i.acquitte?` · ✓ Ack ${i.ack_par}${i.ack_note?` (${i.ack_note})`:""}`:""}`;d.appendChild(s);if(pa){const b=document.createElement("button");b.type="button";b.className="btn-small";b.textContent=i.acquitte?"Retirer ack":"Ack";b.onclick=async()=>{if(i.acquitte){await fetch(`/api/incidents/${i.id}/ack`,{method:"DELETE"});}else{const n=prompt("Note d'acquittement (optionnel) :","");if(n===null)return;await fetch(`/api/incidents/${i.id}/ack`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({note:n})});}chargerInc();};d.appendChild(b);}il.appendChild(d);});}catch{il.textContent="Erreur chargement.";}}if(ib&&il)ib.addEventListener("toggle",chargerInc);
+const ib=document.getElementById("inc-box"),il=document.getElementById("inc-list");async function chargerInc(){if(!ib||!il||!ib.open)return;il.textContent="Chargement…";try{const resp=await fetch("/api/incidents?limite=20");if(resp.status===401){il.textContent="Connexion admin requise.";return;}const r=await resp.json(),l=r.incidents||[],pa=!!r.peut_ack;il.textContent=l.length?"":"Aucun incident.";l.forEach(i=>{const d=document.createElement("div");d.className="hint-text";d.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0";const s=document.createElement("span");s.textContent=`${i.sonde_nom} (${i.groupe}) — ${i.statut}${i.en_cours?" (en cours)":` (${Math.round((i.duree_sec||0)/60)}m)`} · ${new Date(i.debut_unix*1000).toLocaleString("fr-FR")}${i.motif?` · ${i.motif}`:""}${i.acquitte?` · ✓ Ack ${i.ack_par}${i.ack_note?` (${i.ack_note})`:""}`:""}`;d.appendChild(s);if(pa){const b=document.createElement("button");b.type="button";b.className="btn-small";b.textContent=i.acquitte?"Retirer ack":"Ack";b.onclick=async()=>{if(i.acquitte){await fetch(`/api/incidents/${i.id}/ack`,{method:"DELETE"});}else{const n=prompt("Note d'acquittement (optionnel) :","");if(n===null)return;await fetch(`/api/incidents/${i.id}/ack`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({note:n})});}chargerInc();};d.appendChild(b);}il.appendChild(d);});}catch{il.textContent="Erreur chargement.";}}if(ib&&il)ib.addEventListener("toggle",chargerInc);
 ["tous-q","tous-no-ok","tous-tri"].forEach((id)=>{const e=document.getElementById(id);if(e)e.addEventListener(id==="tous-q"?"input":"change",()=>{if(dernierEtat)renderEtat(dernierEtat);});});
