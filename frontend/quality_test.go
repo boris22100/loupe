@@ -49,8 +49,12 @@ func TestGreenITBudgetPoidsEtZeroCDN(t *testing.T) {
 	var gzBuf bytes.Buffer
 	gw, _ := gzip.NewWriterLevel(&gzBuf, gzip.DefaultCompression)
 	_ = fs.WalkDir(Fichiers, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() { return err }
-		if data, err := fs.ReadFile(Fichiers, path); err == nil { _, _ = gw.Write(data) }
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if data, err := fs.ReadFile(Fichiers, path); err == nil {
+			_, _ = gw.Write(data)
+		}
 		return nil
 	})
 	_ = gw.Close()
@@ -210,6 +214,39 @@ func TestAriaOnglets(t *testing.T) {
 			if !strings.Contains(contenu, r) {
 				t.Errorf("attribut ARIA manquant dans frontend/%s : %s", c.fichier, r)
 			}
+		}
+	}
+}
+
+func TestAccesPriveGestion401Dashboard(t *testing.T) {
+	// Depuis l'accès privé par défaut (1.1.0), le dashboard anonyme reçoit
+	// 401 sur /api/etat et /api/flux. Le frontend doit afficher un message
+	// clair et stopper la reconnexion SSE (pas de boucle infinie).
+	appJS, err := Fichiers.ReadFile("app.js")
+	if err != nil {
+		t.Fatalf("lecture frontend/app.js : %v", err)
+	}
+	contenu := string(appJS)
+	requis := []string{
+		"afficherAccesPrive",       // bandeau dédié accès privé
+		"r.status===401",           // détection 401 sur /api/etat
+		"sseSource.close()",        // arrêt propre de l'EventSource
+		"Tableau de bord privé",    // message explicite
+		`href="/admin"`,            // lien vers l'administration
+		"Connexion admin requise.", // journal incidents en 401
+	}
+	for _, r := range requis {
+		if !strings.Contains(contenu, r) {
+			t.Errorf("frontend/app.js : gestion 401 incomplète, séquence manquante : %q", r)
+		}
+	}
+	indexHTML, err := Fichiers.ReadFile("index.html")
+	if err != nil {
+		t.Fatalf("lecture frontend/index.html : %v", err)
+	}
+	for _, r := range []string{`id="dash-prive"`, `aria-live="polite"`} {
+		if !strings.Contains(string(indexHTML), r) {
+			t.Errorf("frontend/index.html : élément manquant pour le bandeau accès privé : %q", r)
 		}
 	}
 }
